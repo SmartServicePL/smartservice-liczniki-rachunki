@@ -1,0 +1,179 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Liczniki dostawców",
+        "description": "Wybierz dostawcę, którego liczniki i rachunki chcesz widzieć w Home Assistant.",
+        "menu_options": {
+          "orlen": "Gaz – Orlen (eBOK myORLEN)"
+        }
+      },
+      "orlen": {
+        "title": "Gaz – Orlen",
+        "description": "Zaloguj się tak samo jak w eBOK myORLEN (konto ORLEN ID). Hasło zostaje tylko w Twoim Home Assistant.",
+        "data": {
+          "username": "E-mail",
+          "password": "Hasło"
+        },
+        "data_description": {
+          "username": "Adres e-mail konta ORLEN ID.",
+          "password": "Hasło konta ORLEN ID."
+        }
+      },
+      "kod": {
+        "title": "Kod SMS",
+        "description": "Orlen wysłał kod SMS na telefon przypisany do konta. Wpisz go tutaj.",
+        "data": {
+          "kod": "Kod z SMS"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Zaloguj się ponownie",
+        "description": "Orlen prosi o ponowne logowanie konta {username}. Wpisz hasło, a jeśli przyjdzie SMS – kod.",
+        "data": {
+          "password": "Hasło"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Orlen nie przyjął e-maila albo hasła.",
+      "invalid_code": "Orlen nie przyjął kodu. Sprawdź SMS i wpisz kod jeszcze raz.",
+      "code_required": "Orlen prosi o kod SMS – zaloguj się ponownie.",
+      "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
+      "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
+      "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
+      "token_rejected": "Sesja Orlen wygasła – trwa ponowne logowanie.",
+      "ebok_code": "eBOK odpowiedział błędem.",
+      "unknown": "Nieoczekiwany błąd."
+    },
+    "abort": {
+      "already_configured": "To konto jest już dodane.",
+      "reauth_successful": "Zalogowano ponownie.",
+      "unique_id_mismatch": "To inne konto niż dodane wcześniej."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "stan_licznika": {
+        "name": "Stan licznika"
+      },
+      "data_odczytu": {
+        "name": "Data odczytu"
+      },
+      "do_zaplaty": {
+        "name": "Do zapłaty"
+      },
+      "termin_platnosci": {
+        "name": "Termin płatności"
+      },
+      "ostatni_rachunek": {
+        "name": "Ostatni rachunek"
+      },
+      "kwh_na_m3": {
+        "name": "Współczynnik konwersji"
+      }
+    },
+    "calendar": {
+      "rachunki": {
+        "name": "Rachunki za gaz"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Orlen nie przyjął e-maila albo hasła."
+    },
+    "invalid_code": {
+      "message": "Orlen nie przyjął kodu. Sprawdź SMS i wpisz kod jeszcze raz."
+    },
+    "code_required": {
+      "message": "Orlen prosi o kod SMS – zaloguj się ponownie."
+    },
+    "locked": {
+      "message": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut."
+    },
+    "page_changed": {
+      "message": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji."
+    },
+    "cannot_connect": {
+      "message": "Brak połączenia z Orlen. Spróbuj za chwilę."
+    },
+    "token_rejected": {
+      "message": "Sesja Orlen wygasła – trwa ponowne logowanie."
+    },
+    "ebok_code": {
+      "message": "eBOK odpowiedział błędem {code}."
+    },
+    "unknown": {
+      "message": "Nieoczekiwany błąd."
+    },
+    "no_entry": {
+      "message": "Nie ma takiego wpisu integracji."
+    },
+    "not_loaded": {
+      "message": "Integracja nie jest teraz załadowana."
+    },
+    "which_meter": {
+      "message": "Podaj licznik – na koncie jest kilka liczników albo licznik nie przyjmuje odczytów."
+    },
+    "lower_than_last": {
+      "message": "Odczyt jest niższy niż ostatni ({last} m³). Jeśli licznik wymieniono, zaznacz „Potwierdzam”."
+    },
+    "jump": {
+      "message": "Odczyt jest wyższy od ostatniego o ponad {limit} m³. Jeśli to prawda, zaznacz „Potwierdzam”."
+    },
+    "invalid_value": {
+      "message": "Orlen nie przyjął tej wartości odczytu."
+    },
+    "already_sent": {
+      "message": "Odczyt za ten okres został już podany."
+    },
+    "confirm_on_page": {
+      "message": "Orlen wymaga dodatkowego potwierdzenia w eBOK."
+    }
+  },
+  "issues": {
+    "page_changed": {
+      "title": "Orlen zmienił stronę logowania",
+      "description": "Integracja nie rozpoznaje nowej strony logowania Orlen, więc nie pobiera odczytów ani rachunków. Pomoże aktualizacja integracji."
+    }
+  },
+  "services": {
+    "historia": {
+      "name": "Historia odczytów i rachunków",
+      "description": "Zwraca wszystkie pobrane odczyty i rachunki.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Konto",
+          "description": "Wpis integracji (konto dostawcy)."
+        }
+      }
+    },
+    "wyslij_odczyt": {
+      "name": "Wyślij odczyt gazomierza",
+      "description": "Wysyła odczyt gazomierza do Orlen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Konto",
+          "description": "Wpis integracji (konto dostawcy)."
+        },
+        "wartosc": {
+          "name": "Odczyt",
+          "description": "Stan gazomierza w m³."
+        },
+        "licznik": {
+          "name": "Licznik",
+          "description": "Potrzebny tylko, gdy na koncie jest kilka liczników."
+        },
+        "data": {
+          "name": "Data odczytu",
+          "description": "Domyślnie dzisiaj."
+        },
+        "potwierdzam": {
+          "name": "Potwierdzam",
+          "description": "Potwierdzenie odczytu niższego niż ostatni (wymiana licznika) albo bardzo wysokiego."
+        }
+      }
+    }
+  }
+}

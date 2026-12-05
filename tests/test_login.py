@@ -1,0 +1,94 @@
+"""Login through the simulated ORLEN ID: forms read from the page, never guessed."""
+
+from __future__ import annotations
+
+import aiohttp
+import pytest
+
+from custom_components.smartservice_liczniki.orlen.errors import (
+    InvalidAuth,
+    InvalidCode,
+    LockedOut,
+    PageChanged,
+)
+from custom_components.smartservice_liczniki.orlen.login import OrlenLogin, parse_forms
+
+from .fake_orlen import CODE, CODE_PAGE, LOGIN_PAGE, PASSWORD, USERNAME, FakeOrlen
+
+DEVICE = "a" * 32
+
+
+def session() -> aiohttp.ClientSession:
+    return aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True))
+
+
+def test_forms_are_read_by_type() -> None:
+    login_form = parse_forms(LOGIN_PAGE.format(error=""))[0]
+    assert login_form.user_field == "username"
+    assert login_form.password_field == "password"
+    assert login_form.hidden == {"credentialId": ""}
+    code_form = parse_forms(CODE_PAGE.format(field="otp", error=""))[0]
+    assert code_form.visible == [("otp", "text")]
+    assert code_form.password_field is None
+
+
+async def test_password_then_sms_code(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        login = OrlenLogin(http, orlen.base, DEVICE)
+        assert await login.start(USERNAME, PASSWORD) is False
+        assert orlen.sms_sent == 1
+        with pytest.raises(InvalidCode):
+            await login.submit_code("000000")
+        # The code form stays: the person can type the code again.
+        assert await login.submit_code(f" {CODE} ") is True
+        token = await login.fetch_token()
+        assert token.token in orlen.tokens
+        assert token.expires is not None
+        assert DEVICE in orlen.trusted_devices
+
+
+@pytest.mark.parametrize("field", ["otp", "smsCode", "kod"])
+async def test_code_field_name_comes_from_the_page(orlen: FakeOrlen, field: str) -> None:
+    orlen.code_field = field
+    async with session() as http:
+        login = OrlenLogin(http, orlen.base, DEVICE)
+        assert await login.start(USERNAME, PASSWORD) is False
+        assert await login.submit_code(CODE) is True
+
+
+async def test_trusted_device_needs_no_sms(orlen: FakeOrlen) -> None:
+    orlen.trusted_devices.add(DEVICE)
+    async with session() as http:
+        assert await OrlenLogin(http, orlen.base, DEVICE).start(USERNAME, PASSWORD) is True
+    assert orlen.sms_sent == 0
+
+
+async def test_living_session_logs_in_without_the_form(orlen: FakeOrlen) -> None:
+    orlen.trusted_devices.add(DEVICE)
+    async with session() as http:
+        assert await OrlenLogin(http, orlen.base, DEVICE).start(USERNAME, PASSWORD)
+        assert orlen.password_posts == 1
+        assert await OrlenLogin(http, orlen.base, DEVICE).start(USERNAME, PASSWORD)
+        assert orlen.password_posts == 1
+
+
+async def test_wrong_password(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        with pytest.raises(InvalidAuth):
+            await OrlenLogin(http, orlen.base, DEVICE).start(USERNAME, "zle")
+    assert orlen.password_posts == 1
+
+
+async def test_lockout_1025(orlen: FakeOrlen) -> None:
+    orlen.locked = True
+    async with session() as http:
+        with pytest.raises(LockedOut):
+            await OrlenLogin(http, orlen.base, DEVICE).start(USERNAME, PASSWORD)
+    assert orlen.password_posts == 0
+
+
+async def test_changed_login_page_is_named(orlen: FakeOrlen) -> None:
+    orlen.login_page_changed = True
+    async with session() as http:
+        with pytest.raises(PageChanged):
+            await OrlenLogin(http, orlen.base, DEVICE).start(USERNAME, PASSWORD)

@@ -1,0 +1,179 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Supplier meters",
+        "description": "Choose the supplier whose meters and bills you want in Home Assistant.",
+        "menu_options": {
+          "orlen": "Gas – Orlen (eBOK myORLEN)"
+        }
+      },
+      "orlen": {
+        "title": "Gas – Orlen",
+        "description": "Log in as in eBOK myORLEN (ORLEN ID account). The password stays only in your Home Assistant.",
+        "data": {
+          "username": "E-mail",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "E-mail of the ORLEN ID account.",
+          "password": "Password of the ORLEN ID account."
+        }
+      },
+      "kod": {
+        "title": "SMS code",
+        "description": "Orlen sent an SMS code to the phone of the account. Enter it here.",
+        "data": {
+          "kod": "SMS code"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in again",
+        "description": "Orlen asks to log in again to the account {username}. Enter the password and, if an SMS arrives, the code.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Orlen refused the e-mail or the password.",
+      "invalid_code": "Orlen refused the code. Check the SMS and enter it again.",
+      "code_required": "Orlen asks for an SMS code – log in again.",
+      "locked": "Too many login attempts. Orlen locks logins for 5 minutes.",
+      "page_changed": "Orlen changed its login page. The integration needs an update.",
+      "cannot_connect": "No connection to Orlen. Try again in a moment.",
+      "token_rejected": "The Orlen session expired – logging in again.",
+      "ebok_code": "eBOK answered with an error.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This account is already added.",
+      "reauth_successful": "Logged in again.",
+      "unique_id_mismatch": "This is a different account than the one added."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "stan_licznika": {
+        "name": "Meter reading"
+      },
+      "data_odczytu": {
+        "name": "Reading date"
+      },
+      "do_zaplaty": {
+        "name": "To pay"
+      },
+      "termin_platnosci": {
+        "name": "Payment deadline"
+      },
+      "ostatni_rachunek": {
+        "name": "Last bill"
+      },
+      "kwh_na_m3": {
+        "name": "Conversion factor"
+      }
+    },
+    "calendar": {
+      "rachunki": {
+        "name": "Gas bills"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Orlen refused the e-mail or the password."
+    },
+    "invalid_code": {
+      "message": "Orlen refused the code. Check the SMS and enter it again."
+    },
+    "code_required": {
+      "message": "Orlen asks for an SMS code – log in again."
+    },
+    "locked": {
+      "message": "Too many login attempts. Orlen locks logins for 5 minutes."
+    },
+    "page_changed": {
+      "message": "Orlen changed its login page. The integration needs an update."
+    },
+    "cannot_connect": {
+      "message": "No connection to Orlen. Try again in a moment."
+    },
+    "token_rejected": {
+      "message": "The Orlen session expired – logging in again."
+    },
+    "ebok_code": {
+      "message": "eBOK answered with error {code}."
+    },
+    "unknown": {
+      "message": "Unexpected error."
+    },
+    "no_entry": {
+      "message": "No such integration entry."
+    },
+    "not_loaded": {
+      "message": "The integration is not loaded now."
+    },
+    "which_meter": {
+      "message": "Give the meter – the account has several meters or the meter takes no readings."
+    },
+    "lower_than_last": {
+      "message": "The reading is lower than the last one ({last} m³). If the meter was replaced, tick “Confirm”."
+    },
+    "jump": {
+      "message": "The reading is more than {limit} m³ above the last one. If it is right, tick “Confirm”."
+    },
+    "invalid_value": {
+      "message": "Orlen did not accept this reading value."
+    },
+    "already_sent": {
+      "message": "A reading for this period was already given."
+    },
+    "confirm_on_page": {
+      "message": "Orlen needs an extra confirmation in eBOK."
+    }
+  },
+  "issues": {
+    "page_changed": {
+      "title": "Orlen changed its login page",
+      "description": "The integration does not recognise the new Orlen login page, so it downloads no readings or bills. An update of the integration will help."
+    }
+  },
+  "services": {
+    "historia": {
+      "name": "History of readings and bills",
+      "description": "Returns all downloaded readings and bills.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The integration entry (supplier account)."
+        }
+      }
+    },
+    "wyslij_odczyt": {
+      "name": "Send a gas meter reading",
+      "description": "Sends a gas meter reading to Orlen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The integration entry (supplier account)."
+        },
+        "wartosc": {
+          "name": "Reading",
+          "description": "Gas meter state in m³."
+        },
+        "licznik": {
+          "name": "Meter",
+          "description": "Needed only when the account has several meters."
+        },
+        "data": {
+          "name": "Reading date",
+          "description": "Today by default."
+        },
+        "potwierdzam": {
+          "name": "Confirm",
+          "description": "Confirms a reading lower than the last one (meter replaced) or a very high one."
+        }
+      }
+    }
+  }
+}

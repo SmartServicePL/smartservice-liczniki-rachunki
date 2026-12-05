@@ -1,0 +1,36 @@
+historia:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: smartservice_liczniki
+wyslij_odczyt:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: smartservice_liczniki
+    wartosc:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 999999
+          step: 1
+          unit_of_measurement: m³
+          mode: box
+    licznik:
+      required: false
+      selector:
+        text:
+    data:
+      required: false
+      selector:
+        date:
+    potwierdzam:
+      required: false
+      default: false
+      selector:
+        boolean:
