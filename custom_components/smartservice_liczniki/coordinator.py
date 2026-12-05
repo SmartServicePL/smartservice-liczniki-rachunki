@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
@@ -136,6 +137,7 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
             is_fixable=fixable,
             severity=ir.IssueSeverity.ERROR,
             translation_key=key,
+            translation_placeholders={"username": self.config_entry.data[CONF_USERNAME]},
             data={"entry_id": self.config_entry.entry_id},
         )
 
