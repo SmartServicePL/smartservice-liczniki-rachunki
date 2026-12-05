@@ -42,7 +42,7 @@
       "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
       "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
       "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
-      "token_rejected": "Sesja Orlen wygasła – trwa ponowne logowanie.",
+      "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
       "ebok_code": "eBOK odpowiedział błędem.",
       "unknown": "Nieoczekiwany błąd.",
       "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
@@ -100,7 +100,7 @@
       "message": "Brak połączenia z Orlen. Spróbuj za chwilę."
     },
     "token_rejected": {
-      "message": "Sesja Orlen wygasła – trwa ponowne logowanie."
+      "message": "Sesja Orlen wygasła – zaloguj się ponownie."
     },
     "ebok_code": {
       "message": "eBOK odpowiedział błędem {code}."
@@ -136,7 +136,7 @@
       "message": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
     },
     "relogin": {
-      "message": "Orlen nie przyjął zapisanego hasła — zaloguj się ponownie."
+      "message": "Sesja Orlen zakończona – zaloguj się ponownie."
     }
   },
   "issues": {
@@ -176,7 +176,7 @@
           "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
           "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
           "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
-          "token_rejected": "Sesja Orlen wygasła – trwa ponowne logowanie.",
+          "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
           "ebok_code": "eBOK odpowiedział błędem.",
           "unknown": "Nieoczekiwany błąd.",
           "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
@@ -193,7 +193,7 @@
         "step": {
           "haslo": {
             "title": "Zaloguj się ponownie",
-            "description": "Orlen nie przyjął zapisanego hasła konta {username}. Wpisz hasło. Jeśli przyjdzie SMS, poprosimy o kod.",
+            "description": "Orlen zakończył sesję konta {username}. Nowe logowanie zawsze wymaga kodu SMS: wpisz hasło, potem kod z SMS-a.",
             "data": {
               "password": "Hasło"
             },
@@ -219,7 +219,7 @@
           "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
           "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
           "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
-          "token_rejected": "Sesja Orlen wygasła – trwa ponowne logowanie.",
+          "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
           "ebok_code": "eBOK odpowiedział błędem.",
           "unknown": "Nieoczekiwany błąd.",
           "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."

@@ -18,14 +18,13 @@ Polish description: [README_PL.md](README_PL.md).
 
 ## Login
 
-The wizard: supplier → e-mail and password of the ORLEN ID account → the SMS code when Orlen sends one. The password stays only in your Home Assistant. A fixed device id lets Orlen remember the device. One light call every 45 minutes keeps the session; the full download runs every 6 hours. When Orlen asks for a new SMS code, refuses the saved password or shows a captcha, a repair appears in **Settings → Repairs**: you log in again right there (password, then the SMS code); until then the integration does not log in by itself, also after a restart, and a captcha is never bypassed. A lockout after too many attempts (5 minutes) is shown in **Repairs** and goes away by itself. A changed login page is reported in **Repairs** too.
+The wizard: supplier → e-mail and password of the ORLEN ID account → the SMS code when Orlen sends one. The password stays only in your Home Assistant. A fixed device id lets Orlen remember the device. A new login to Orlen always needs an SMS code, so the integration never logs in by itself: one light call every 5 minutes keeps the session (no data, 12 small calls an hour); after 3 failed calls in a row the pause grows to 30 minutes, but the next try always comes before the token expires. A restart or an update keeps the session: the token, the cookies and the data are saved when Home Assistant stops and the session is renewed right after the start. The full download runs once a day, at a minute between 1:00 and 5:00 fixed for each home, and right after the wizard and a new login; a failed download is tried again after an hour, at most 3 times that day. When the session ends anyway (a long internet break), a repair "Log in again" appears at once (in Smart Service HA → Integracje and in **Settings → Repairs**): you log in again right there (password, then the SMS code); until then the integration does not log in by itself, also after a restart, and a captcha is never bypassed. A lockout after too many attempts (5 minutes) is shown in **Repairs** and goes away by itself. A changed login page is reported in **Repairs** too.
 
 ## Installation
 
-1. HACS → Custom repositories → the address of this repository, category "Integration".
-2. Install "Liczniki dostawców (Smart Service)" and restart Home Assistant.
-3. **Settings → Devices & services → Add integration → Liczniki dostawców (Smart Service)**.
-4. **Energy dashboard → Gas → Add gas source**: choose the "Gaz Orlen …" statistic and remove any other gas sensor there, so the gas is not counted twice.
+1. Smart Service HA → **Integracje Smart Service** → "Liczniki dostawców" → **Install**.
+2. Go through the wizard: supplier, login, SMS code.
+3. **Energy dashboard → Gas → Add gas source**: choose the "Gaz Orlen …" statistic and remove any other gas sensor there, so the gas is not counted twice.
 
 Requires Home Assistant 2026.7 or newer.
 

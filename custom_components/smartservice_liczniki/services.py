@@ -14,7 +14,7 @@ from homeassistant.helpers import config_validation as cv, service
 
 from .const import DOMAIN, READING_JUMP_M3, ZONE
 from .orlen.ebok import READING_CODES
-from .orlen.errors import EbokCodeError, OrlenError
+from .orlen.errors import EbokCodeError, OrlenError, TokenRejected
 
 if TYPE_CHECKING:
     from .coordinator import OrlenCoordinator
@@ -98,6 +98,9 @@ async def _send(call: ServiceCall) -> dict[str, Any]:
                 translation_placeholders={"code": str(err.code)},
             ) from err
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key=key) from err
+    except TokenRejected as err:
+        await coordinator.session_ended()
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="relogin") from err
     except OrlenError as err:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key=err.key) from err
     coordinator.request_full_refresh()

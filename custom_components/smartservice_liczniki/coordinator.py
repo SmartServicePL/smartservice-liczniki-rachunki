@@ -1,8 +1,16 @@
-"""The coordinator of one Orlen account: keep-alive every 45 min, full download every 6 h."""
+"""The coordinator of one Orlen account.
+
+The session of eBOK is kept alive with one light call every 5 minutes; a new login
+always needs an SMS code, so nothing here ever logs in: when eBOK refuses the token
+the person gets the reason and „Zaloguj ponownie” at once (repairs.py). The full
+download (readings, invoices) runs once a day at a minute of the night fixed for the
+home, and right after the wizard or a new login.
+"""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+import hashlib
 import logging
 from typing import Any
 
@@ -15,23 +23,22 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import (
     DOMAIN,
-    FULL_REFRESH_INTERVAL,
+    FULL_REFRESH_RETRIES,
+    FULL_REFRESH_RETRY,
+    FULL_REFRESH_WINDOW_MINUTES,
+    FULL_REFRESH_WINDOW_START,
+    KEEP_ALIVE_BACKOFF_STEP,
+    KEEP_ALIVE_EXPIRY_MARGIN,
+    KEEP_ALIVE_FAILURES_BEFORE_BACKOFF,
     KEEP_ALIVE_INTERVAL,
+    KEEP_ALIVE_MAX_PAUSE,
     LOCKOUT_RETRY,
+    STORE_EVERY,
     ZONE,
 )
 from .orlen.account import OrlenAccount
-from .orlen.errors import (
-    CannotConnect,
-    CaptchaRequired,
-    CodeRequired,
-    EbokCodeError,
-    InvalidAuth,
-    LockedOut,
-    OrlenError,
-    PageChanged,
-)
-from .orlen.models import OrlenData
+from .orlen.errors import CaptchaRequired, LockedOut, OrlenError, PageChanged, TokenRejected
+from .orlen.models import OrlenData, data_to_store
 from .statistics import import_meter
 
 LOGGER = logging.getLogger(__name__)
@@ -44,6 +51,18 @@ LOGIN_ISSUES = (CaptchaRequired.key, RELOGIN)
 
 def issue_id(entry: ConfigEntry, key: str) -> str:
     return f"{entry.entry_id}_{key}"
+
+
+def night_minute(entry_id: str) -> int:
+    """The minute of the night window for this home: random between homes, the same
+    every day for one home."""
+
+    digest = hashlib.sha256(entry_id.encode()).digest()
+    return int.from_bytes(digest[:4], "big") % FULL_REFRESH_WINDOW_MINUTES
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
 
 
 class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
@@ -64,10 +83,15 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         self.last_error: str | None = None
         self._force_full = True
         self._imported: dict[str, int] = {}
-        # A captcha or a refused password stops every login until the person logs in
-        # again in the repair (repairs.py); no automatic attempt meanwhile, also after a
-        # restart: the open repair is the memory.
+        self._minute = night_minute(entry.entry_id)
+        # Failed calls in a row (the pause grows after 3) and the daily download's tries.
+        self.failures = 0
+        self._tries: dict[date, int] = {}
+        self._retry_at: datetime | None = None
+        self._saved_at: datetime | None = None
         self.platforms_loaded = False
+        # The open login repair is the memory, also after a restart: nothing calls
+        # Orlen until the person logs in again there.
         registry = ir.async_get(hass)
         self.stopped: str | None = next(
             (
@@ -78,56 +102,139 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
             None,
         )
 
+    # -- the daily download ------------------------------------------------------
+
     def request_full_refresh(self) -> None:
         self._force_full = True
+        self._retry_at = None
 
-    def _full_due(self) -> bool:
-        if self._force_full or self.data is None or self.data.fetched_at is None:
+    def use_stored(self, data: OrlenData) -> None:
+        """Data kept from before a restart: the session is renewed at once, the full
+        download waits for its night."""
+
+        self.data = data
+        self._force_full = False
+
+    def slot(self, day: date) -> datetime:
+        start = datetime.combine(day, FULL_REFRESH_WINDOW_START, ZONE)
+        return start + timedelta(minutes=self._minute)
+
+    def _last_slot(self, now: datetime) -> datetime:
+        local = now.astimezone(ZONE)
+        slot = self.slot(local.date())
+        return slot if local >= slot else self.slot(local.date() - timedelta(days=1))
+
+    def next_full(self, now: datetime) -> datetime:
+        if self._retry_at is not None and self._retry_at > now:
+            return self._retry_at
+        local = now.astimezone(ZONE)
+        slot = self.slot(local.date())
+        return slot if local < slot else self.slot(local.date() + timedelta(days=1))
+
+    def _full_due(self, now: datetime) -> bool:
+        if self.data is None or self.data.fetched_at is None:
             return True
-        return datetime.now(UTC) - self.data.fetched_at >= FULL_REFRESH_INTERVAL
+        if self._retry_at is not None and now < self._retry_at:
+            return False
+        if self._force_full:
+            return True
+        last = self._last_slot(now)
+        if self.data.fetched_at >= last:
+            return False
+        return self._tries.get(last.date(), 0) <= FULL_REFRESH_RETRIES
+
+    # -- the pace ----------------------------------------------------------------
+
+    def _pause(self, now: datetime) -> timedelta:
+        if self.failures < KEEP_ALIVE_FAILURES_BEFORE_BACKOFF:
+            return KEEP_ALIVE_INTERVAL
+        steps = self.failures - KEEP_ALIVE_FAILURES_BEFORE_BACKOFF + 1
+        pause = min(KEEP_ALIVE_MAX_PAUSE, KEEP_ALIVE_BACKOFF_STEP * steps)
+        # While the token lives, the next try comes before its reported expiry.
+        last_try = self.account.ebok.token_expires
+        if last_try is not None and last_try - KEEP_ALIVE_EXPIRY_MARGIN > now:
+            pause = min(pause, last_try - KEEP_ALIVE_EXPIRY_MARGIN - now)
+        return max(KEEP_ALIVE_INTERVAL, pause)
+
+    # -- one pass ------------------------------------------------------------------
 
     async def _async_update_data(self) -> OrlenData:
         if self.stopped is not None:
             raise UpdateFailed(translation_domain=DOMAIN, translation_key=self.stopped)
+        now = _now()
+        full = self._full_due(now)
         try:
-            if self._full_due():
+            if full:
+                last = self._last_slot(now).date()
+                self._tries[last] = self._tries.get(last, 0) + 1
                 data = await self.account.fetch_all()
-                self._force_full = False
-                self._import_statistics(data)
             else:
                 await self.account.keep_alive()
                 data = self.data
-        except (CodeRequired, InvalidAuth) as err:
-            self.last_error = err.key
-            self.stopped = RELOGIN
-            self._raise_issue(RELOGIN, fixable=True)
-            raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
-        except CaptchaRequired as err:
-            self.last_error = err.key
-            self.stopped = err.key
-            self._raise_issue(err.key, fixable=True)
-            raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
+        except TokenRejected as err:
+            await self.session_ended()
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key=RELOGIN) from err
         except LockedOut as err:
-            self.last_error = err.key
+            self._failed(err, full, now)
+            self.update_interval = LOCKOUT_RETRY
             self._raise_issue(err.key)
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key=err.key,
                 retry_after=LOCKOUT_RETRY.total_seconds(),
             ) from err
-        except PageChanged as err:
-            self.last_error = err.key
-            self._raise_issue(err.key)
+        except OrlenError as err:
+            self._failed(err, full, now)
+            if isinstance(err, PageChanged):
+                self._raise_issue(err.key)
             raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
-        except (CannotConnect, EbokCodeError, OrlenError) as err:
-            self.last_error = err.key
-            raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
-        finally:
-            await self.store.async_save(self.account.export_state())
         self.last_error = None
+        self.failures = 0
+        self.update_interval = KEEP_ALIVE_INTERVAL
+        if full:
+            self._force_full = False
+            self._retry_at = None
+            week = now.date() - timedelta(days=7)
+            self._tries = {day: n for day, n in self._tries.items() if day >= week}
+            self._import_statistics(data)
+            await self.async_save_state(data)
+        else:
+            self._save_later(now)
         for key in (PageChanged.key, LockedOut.key, CaptchaRequired.key):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id(self.config_entry, key))
         return data
+
+    def _failed(self, err: OrlenError, full: bool, now: datetime) -> None:
+        self.last_error = err.key
+        self.failures += 1
+        if full:
+            self._retry_at = now + FULL_REFRESH_RETRY
+        self.update_interval = self._pause(now)
+        self._save_later(now)
+
+    async def session_ended(self) -> None:
+        """eBOK refused the token: the reason and „Zaloguj ponownie” at once, no tries."""
+
+        self.last_error = TokenRejected.key
+        self.stopped = RELOGIN
+        self._raise_issue(RELOGIN, fixable=True)
+        await self.async_save_state(self.data)
+
+    # -- kept between restarts ----------------------------------------------------
+
+    def _stored(self, data: OrlenData | None) -> dict[str, Any]:
+        return {**self.account.export_state(), "data": data_to_store(data)}
+
+    async def async_save_state(self, data: OrlenData | None = None) -> None:
+        self._saved_at = _now()
+        await self.store.async_save(self._stored(data if data is not None else self.data))
+
+    def _save_later(self, now: datetime) -> None:
+        if self._saved_at is None or now - self._saved_at >= STORE_EVERY:
+            self.hass.async_create_task(self.async_save_state(), eager_start=True)
+            return
+        # Written when Home Assistant stops, if nothing writes it sooner.
+        self.store.async_delay_save(lambda: self._stored(self.data), STORE_EVERY.total_seconds())
 
     def _raise_issue(self, key: str, fixable: bool = False) -> None:
         ir.async_create_issue(
@@ -151,6 +258,7 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
 
     def diagnostics(self) -> dict[str, Any]:
         data = self.data
+        now = _now()
         meters: list[dict[str, Any]] = []
         invoices: dict[str, Any] = {}
         if data is not None:
@@ -173,12 +281,26 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
                 "do": max(issued).isoformat() if issued else None,
                 "nieoplacone": sum(1 for i in data.invoices if i.paid is False),
             }
+        lived = self.account.session_seconds()
+        expires = self.account.ebok.token_expires
         return {
             "ostatnie_pelne_pobranie": data.fetched_at.isoformat()
             if data is not None and data.fetched_at
             else None,
+            "nastepne_pelne_pobranie": self.next_full(now).isoformat(),
             "ostatni_blad": self.last_error,
             "liczniki": meters,
             "rachunki": invoices,
-            "sesja": self.account.export_state()["measurement"],
+            "sesja": {
+                **self.account.export_state()["measurement"],
+                "czas_zycia_min": lived // 60 if lived is not None else None,
+                "token_wazny_jeszcze_min": int((expires - now).total_seconds() // 60)
+                if expires is not None and self.account.has_token
+                else None,
+                "bledy_z_rzedu": self.failures,
+                "nastepne_odnowienie_min": int(self.update_interval.total_seconds() // 60)
+                if self.update_interval
+                else None,
+                "zatrzymana": self.stopped,
+            },
         }

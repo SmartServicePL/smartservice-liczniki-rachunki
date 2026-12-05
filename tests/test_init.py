@@ -1,8 +1,6 @@
-"""Setup, entities, statistics, keep-alive and the named failures."""
+"""Setup, entities and statistics (the session itself: test_sesja.py)."""
 
 from __future__ import annotations
-
-from datetime import timedelta
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -13,11 +11,6 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from homeassistant.components.recorder.statistics import get_last_statistics
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
-
-from custom_components.smartservice_liczniki.const import DOMAIN
-
-from .fake_orlen import FakeOrlen
 
 PREFIX = "sensor.gazomierz_0001_"
 ACCOUNT = "sensor.orlen_rachunki_za_gaz_"
@@ -65,60 +58,6 @@ async def test_statistics_written(hass: HomeAssistant, loaded: MockConfigEntry) 
     assert round(cost[cost_id][0]["sum"], 2) == 1000.0
 
 
-async def test_keep_alive_is_one_light_call(
-    hass: HomeAssistant, loaded: MockConfigEntry, orlen: FakeOrlen
-) -> None:
-    coordinator = loaded.runtime_data
-    assert coordinator.update_interval == timedelta(minutes=45)
-    calls = orlen.api_calls
-    await loaded.runtime_data.async_refresh()
-    await hass.async_block_till_done()
-    assert orlen.api_calls == calls + 1
-    # After 6 hours the next tick downloads everything again.
-    coordinator.data.fetched_at -= timedelta(hours=6)
-    await coordinator.async_refresh()
-    assert orlen.api_calls == calls + 4  # meters, readings, invoices
-
-
-async def test_refused_token_logs_in_silently(
-    hass: HomeAssistant, loaded: MockConfigEntry, orlen: FakeOrlen
-) -> None:
-    orlen.expire_tokens()
-    await loaded.runtime_data.async_refresh()
-    await hass.async_block_till_done()
-    assert loaded.runtime_data.last_update_success
-    assert loaded.runtime_data.account.measurement.token_rejections == 1
-
-
-async def test_changed_page_is_a_repair_issue(
-    hass: HomeAssistant, loaded: MockConfigEntry, orlen: FakeOrlen
-) -> None:
-    orlen.expire_tokens()
-    orlen.end_sso()
-    orlen.login_page_changed = True
-    await loaded.runtime_data.async_refresh()
-    await hass.async_block_till_done()
-    registry = ir.async_get(hass)
-    assert registry.async_get_issue(DOMAIN, f"{loaded.entry_id}_page_changed") is not None
-    orlen.login_page_changed = False
-    await loaded.runtime_data.async_refresh()
-    await hass.async_block_till_done()
-    assert registry.async_get_issue(DOMAIN, f"{loaded.entry_id}_page_changed") is None
-
-
 async def test_unload(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     assert await hass.config_entries.async_unload(loaded.entry_id)
     assert loaded.state is ConfigEntryState.NOT_LOADED
-
-
-async def test_restart_keeps_the_session(hass: HomeAssistant, orlen: FakeOrlen) -> None:
-    from .conftest import entry_for
-
-    entry = entry_for()
-    orlen.trusted_devices.add(entry.data["device_id"])
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert orlen.init_logins == 1

@@ -195,3 +195,84 @@ def invoice_from(raw: dict[str, Any], zone: tzinfo) -> Invoice:
         credit_note=raw.get("IsCreditNote") is True,
         pp=_text(raw.get("IdPP")),
     )
+
+
+# -- kept between restarts (a restart keeps the session alive, no full download) --
+
+
+def _day(value: object) -> date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def data_to_store(data: OrlenData | None) -> dict[str, Any] | None:
+    if data is None:
+        return None
+
+    def days(row: dict[str, Any]) -> dict[str, Any]:
+        return {k: v.isoformat() if isinstance(v, date) else v for k, v in row.items()}
+
+    return {
+        "fetched_at": data.fetched_at.isoformat() if data.fetched_at else None,
+        "meters": [
+            {
+                "pp_number": m.pp_number,
+                "osd_number": m.osd_number,
+                "meter_number": m.meter_number,
+                "tariff": m.tariff,
+                "readings": [days(asdict(r)) for r in m.readings],
+            }
+            for m in data.meters
+        ],
+        "invoices": [days(asdict(i)) for i in data.invoices],
+    }
+
+
+def data_from_store(raw: object) -> OrlenData | None:
+    """The data saved before a restart; anything unreadable means a full download."""
+
+    if not isinstance(raw, dict):
+        return None
+    try:
+        meters = []
+        for m in raw["meters"]:
+            readings = [
+                Reading(
+                    day=_day(r["day"]) or date.min,
+                    value=float(r["value"]),
+                    wear=r.get("wear"),
+                    kind=r.get("kind"),
+                    status=r.get("status"),
+                )
+                for r in m.get("readings") or []
+                if _day(r.get("day"))
+            ]
+            meters.append(
+                Meter(
+                    pp_number=str(m["pp_number"]),
+                    osd_number=m.get("osd_number"),
+                    meter_number=m.get("meter_number"),
+                    tariff=m.get("tariff"),
+                    readings=readings,
+                )
+            )
+        invoices = [
+            Invoice(
+                **{
+                    **i,
+                    **{k: _day(i.get(k)) for k in ("issued", "start", "end", "deadline")},
+                }
+            )
+            for i in raw["invoices"]
+        ]
+        fetched = raw.get("fetched_at")
+        fetched_at = datetime.fromisoformat(fetched) if isinstance(fetched, str) else None
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    if fetched_at is None:
+        return None
+    return OrlenData(meters=meters, invoices=invoices, fetched_at=fetched_at)

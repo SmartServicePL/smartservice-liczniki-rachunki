@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from typing import Any
 
+import aiohttp
 from aiohttp.test_utils import TestServer
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -18,7 +19,10 @@ from custom_components.smartservice_liczniki.const import (
     CONF_PROVIDER,
     DOMAIN,
     PROVIDER_ORLEN,
+    ZONE,
 )
+from custom_components.smartservice_liczniki.orlen.account import OrlenAccount
+from custom_components.smartservice_liczniki.orlen.login import OrlenLogin
 
 from .fake_orlen import PASSWORD, USERNAME, FakeOrlen
 
@@ -67,12 +71,36 @@ def entry_for(device_id: str = "d" * 32) -> MockConfigEntry:
     )
 
 
+async def logged_in(http: aiohttp.ClientSession, orlen: FakeOrlen, device_id: str) -> OrlenAccount:
+    """An account after the person's login (the device is trusted: no SMS)."""
+
+    orlen.trusted_devices.add(device_id)
+    login = OrlenLogin(http, orlen.base, device_id)
+    assert await login.start(USERNAME, PASSWORD)
+    info = await login.fetch_token()
+    account = OrlenAccount(http, orlen.base, device_id, USERNAME, PASSWORD, ZONE)
+    account.set_token(info.token, info.expires)
+    account.measurement.logins = 1
+    return account
+
+
+async def wizard_login(hass: HomeAssistant, orlen: FakeOrlen, entry: MockConfigEntry) -> None:
+    """What the wizard leaves for the entry: the session of the person's login."""
+
+    from custom_components.smartservice_liczniki import PENDING
+
+    async with aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True)) as http:
+        account = await logged_in(http, orlen, entry.data[CONF_DEVICE_ID])
+        state = account.export_state()
+    hass.data.setdefault(DOMAIN, {}).setdefault(PENDING, {})[entry.unique_id] = state
+
+
 @pytest.fixture
 async def loaded(hass: HomeAssistant, orlen: FakeOrlen) -> MockConfigEntry:
-    """An entry set up with a device that Orlen already trusts (no SMS)."""
+    """An entry set up right after the wizard (the person logged in)."""
 
     entry = entry_for()
-    orlen.trusted_devices.add(entry.data[CONF_DEVICE_ID])
+    await wizard_login(hass, orlen, entry)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

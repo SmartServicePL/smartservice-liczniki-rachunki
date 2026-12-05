@@ -9,8 +9,13 @@ import aiohttp
 from yarl import URL
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.const import (
+    CONF_PASSWORD,
+    CONF_USERNAME,
+    EVENT_HOMEASSISTANT_STOP,
+    Platform,
+)
+from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.storage import Store
@@ -20,6 +25,7 @@ from . import const
 from .const import CONF_DEVICE_ID, DOMAIN, STORAGE_VERSION, ZONE
 from .coordinator import OrlenCoordinator
 from .orlen.account import OrlenAccount
+from .orlen.models import data_from_store
 from .services import async_setup_services
 
 PLATFORMS = [Platform.SENSOR, Platform.CALENDAR]
@@ -67,23 +73,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: LicznikiConfigEntry) -> 
     )
     store = store_for(hass, entry.entry_id)
     pending = hass.data.get(DOMAIN, {}).get(PENDING, {}).pop(entry.unique_id, None)
-    state = pending if pending is not None else await store.async_load()
+    stored = await store.async_load()
+    state = pending if pending is not None else stored
     if state:
         account.import_state(state)
     coordinator = OrlenCoordinator(hass, entry, account, store)
     entry.runtime_data = coordinator
-    if coordinator.stopped is not None:
-        # An open login repair (captcha, refused password): no login and no retries
-        # until the person logs in again there; the repair reloads the entry.
+    kept = data_from_store(stored.get("data")) if pending is None and stored else None
+    if kept is not None:
+        coordinator.use_stored(kept)
+    if kept is not None:
+        # A restart or an update: the session is renewed at once; a failure is named
+        # on the card and tried again in 5 minutes, never sooner. With an open login
+        # repair nothing calls Orlen: the kept data stay, marked as not current.
+        await coordinator.async_refresh()
+    elif coordinator.stopped is None:
+        # After the wizard or a new login: the full download at once.
+        await coordinator.async_config_entry_first_refresh()
+
+    async def save(_event: Event) -> None:
+        await coordinator.async_save_state()
+
+    entry.async_on_unload(hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, save))
+    if coordinator.data is None:
+        # An open login repair and nothing downloaded yet: the repair reloads the entry.
         return True
-    await coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.platforms_loaded = True
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: LicznikiConfigEntry) -> bool:
-    if not entry.runtime_data.platforms_loaded:
+    coordinator = entry.runtime_data
+    await coordinator.async_save_state()
+    if not coordinator.platforms_loaded:
         return True
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 

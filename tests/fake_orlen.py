@@ -20,6 +20,8 @@ PASSWORD = "haslo-testowe"
 CODE = "123456"
 METER = "8018000000000000000001"
 OSD = "PPG0000001"
+# The token of eBOK lives about an hour after the last answered call.
+TOKEN_LIFETIME = timedelta(hours=1)
 
 LOGIN_PAGE = """<html><body><div id="kc-content">
 <form id="kc-form-login" method="post"
@@ -114,8 +116,17 @@ class FakeOrlen:
     sms_sent: int = 0
     api_calls: int = 0
     sent_readings: list[dict[str, Any]] = field(default_factory=list)
-    # Internal state.
-    tokens: set[str] = field(default_factory=set)
+    renewals: int = 0
+    # The size of the light call that keeps the session: (request, answer) in bytes.
+    renew_sizes: list[tuple[int, int]] = field(default_factory=list)
+    # No network: every call of eBOK fails (as when the home's internet is down).
+    offline: bool = False
+    # The full download fails (the list of meters answers 503); the light call works.
+    fail_full: bool = False
+    ppg_calls: int = 0
+    # Internal state: every token with its own expiry, moved an hour ahead by every
+    # answered call (the sliding token of eBOK).
+    tokens: dict[str, datetime] = field(default_factory=dict)
     identities: set[str] = field(default_factory=set)
     sessions: set[str] = field(default_factory=set)
     trusted_devices: set[str] = field(default_factory=set)
@@ -124,6 +135,17 @@ class FakeOrlen:
 
     def expire_tokens(self) -> None:
         self.tokens.clear()
+
+    def keep_tokens(self) -> None:
+        """As if the light calls had gone on meanwhile (a jump of the clock)."""
+
+        now = datetime.now(UTC)
+        for token in self.tokens:
+            self.tokens[token] = now + TOKEN_LIFETIME
+
+    def token_minutes_left(self) -> float | None:
+        expiry = self.tokens.get(self._token or "")
+        return (expiry - datetime.now(UTC)).total_seconds() / 60 if expiry else None
 
     def end_sso(self) -> None:
         self.identities.clear()
@@ -157,23 +179,61 @@ class FakeOrlen:
         if request.cookies.get("ebok_session") not in self.sessions:
             return web.json_response({"Code": 2, "Message": "no session"})
         token = secrets.token_hex(16)
-        self.tokens.add(token)
+        self.tokens[token] = datetime.now(UTC) + TOKEN_LIFETIME
+        self._token = token
         return web.json_response(
             {"Token": token, "TokenExpireDateUtc": self._expiry()}
         )
 
+    _token: str | None = None
+
     def _expiry(self) -> str:
-        return (datetime.now(UTC) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
+        expiry = self.tokens.get(self._token or "") or datetime.now(UTC) + TOKEN_LIFETIME
+        return expiry.strftime("%Y-%m-%dT%H:%M:%S")
 
     def _authorised(self, request: web.Request) -> bool:
+        if self.offline:
+            raise web.HTTPServiceUnavailable
         self.api_calls += 1
         assert request.query.get("api-version") == "3.0"
-        return request.headers.get("AuthToken") in self.tokens
+        token = request.headers.get("AuthToken") or ""
+        expiry = self.tokens.get(token)
+        now = datetime.now(UTC)
+        if expiry is None or expiry <= now:
+            self.tokens.pop(token, None)
+            return False
+        self.tokens[token] = now + TOKEN_LIFETIME
+        self._token = token
+        return True
 
     def _envelope(self, **payload: Any) -> web.Response:
         return web.json_response({"Code": 0, "TokenExpireDateUtc": self._expiry(), **payload})
 
+    async def unread_count(self, request: web.Request) -> web.Response:
+        if not self._authorised(request):
+            return web.json_response(
+                {"Message": "Authorization has been denied for this request."}, status=401
+            )
+        if self.locked:
+            return web.json_response({"Code": 1025, "Message": "locked"})
+        self.renewals += 1
+        expiry = self._expiry()
+        # The whole envelope of eBOK (public description of the service), so the
+        # measured size is the real one.
+        answer = web.json_response({
+            "UnreadedCount": 0, "Code": 0, "Message": None, "DisplayToEndUser": False,
+            "EndUserMessage": None, "TokenExpireDate": expiry, "TokenExpireDateUtc": expiry,
+            "ConfigUpdateDateUtc": "2026-11-20T08:00:00",
+        })
+        line = f"{request.method} {request.path_qs} HTTP/1.1\r\n"
+        headers = sum(len(k) + len(v) + 4 for k, v in request.headers.items())
+        self.renew_sizes.append((len(line) + headers + 2, len(answer.body or b"")))
+        return answer
+
     async def ppg_list(self, request: web.Request) -> web.Response:
+        self.ppg_calls += 1
+        if self.fail_full:
+            raise web.HTTPServiceUnavailable
         if not self._authorised(request):
             return web.Response(status=401)
         return self._envelope(PpgList=[{"IdPPG": OSD, "PpNumber": METER, "MeterNumber": "M0001",
@@ -252,6 +312,7 @@ class FakeOrlen:
         app.router.add_get("/auth/get-auth-token-v2", self.get_token)
         app.router.add_get("/", self.home)
         app.router.add_get("/crm/get-ppg-list", self.ppg_list)
+        app.router.add_get("/notification/get-unreaded-count", self.unread_count)
         app.router.add_get("/crm/get-all-ppg-readings-for-meter", self.readings_page)
         app.router.add_get("/crm/get-invoices-v2", self.invoices_page)
         app.router.add_post("/crm/add-ppg-reading-v2", self.add_reading)

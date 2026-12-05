@@ -1,10 +1,9 @@
-"""One Orlen account: the token of eBOK, a silent login when it ends, the data.
+"""One Orlen account: the token of eBOK kept alive, and the data.
 
-The token of eBOK slides with every answered call. When eBOK refuses it, a silent
-login tries once: the living ORLEN ID session (cookies) logs in without a form, and
-the remembered device logs in with the password alone. When ORLEN ID asks for an SMS
-code, only the person can go on - ``CodeRequired`` goes to the reauthentication flow.
-A refused password is never tried again by itself (5 failed logins lock eBOK).
+The token of eBOK slides with every answered call. A new login always needs an SMS
+code from the person, so this module never logs in by itself: it keeps the token
+alive with the lightest call, and when eBOK refuses the token (or there is none)
+``TokenRejected`` goes to the person (the login repair).
 
 ``measurement`` keeps how long the session really lives, for the diagnostics.
 """
@@ -20,8 +19,7 @@ import aiohttp
 from yarl import URL
 
 from .ebok import EbokClient
-from .errors import CodeRequired, TokenRejected
-from .login import OrlenLogin
+from .errors import TokenRejected
 from .models import OrlenData, invoice_from, meter_from, reading_from
 
 T = TypeVar("T")
@@ -38,13 +36,15 @@ class Measurement:
     last_answer: str | None = None
     last_reported_expiry: str | None = None
     logins: int = 0
-    silent_logins: int = 0
     code_requests: int = 0
     token_rejections: int = 0
     # The longest time a token lived from being obtained to the first refusal.
     longest_token_seconds: int | None = None
     last_token_seconds: int | None = None
     calls: int = 0
+    # The light calls that kept the session (renewals) and the last one.
+    renewals: int = 0
+    last_renewal: str | None = None
 
 
 def _now() -> datetime:
@@ -82,18 +82,16 @@ class OrlenAccount:
         if expires is not None:
             self.measurement.last_reported_expiry = expires.isoformat()
 
-    async def login_silently(self) -> None:
-        """One login without a person; ``CodeRequired`` when ORLEN ID wants the SMS."""
+    @property
+    def has_token(self) -> bool:
+        return bool(self.ebok.token)
 
-        login = OrlenLogin(self._session, self._ebok_url, self._device_id)
-        self.measurement.logins += 1
-        done = await login.start(self._username, self._password)
-        if not done:
-            self.measurement.code_requests += 1
-            raise CodeRequired
-        self.measurement.silent_logins += 1
-        info = await login.fetch_token()
-        self.set_token(info.token, info.expires)
+    def session_seconds(self) -> int | None:
+        """How long the living token has lived so far."""
+
+        if self._token_since is None or not self.ebok.token:
+            return None
+        return int((_now() - self._token_since).total_seconds())
 
     def _token_refused(self) -> None:
         self.measurement.token_rejections += 1
@@ -106,14 +104,15 @@ class OrlenAccount:
         self._token_since = None
 
     async def call(self, action: Callable[[], Awaitable[T]]) -> T:
+        """One call with the token; never a login (that needs the person's SMS code)."""
+
         if not self.ebok.token:
-            await self.login_silently()
+            raise TokenRejected("no token")
         try:
             result = await action()
         except TokenRejected:
             self._token_refused()
-            await self.login_silently()
-            result = await action()
+            raise
         self.measurement.calls = self.ebok.calls
         self.measurement.last_answer = _now().isoformat()
         if self.ebok.token_expires is not None:
@@ -125,7 +124,9 @@ class OrlenAccount:
     async def keep_alive(self) -> None:
         """The light call that moves the token's expiry ahead."""
 
-        await self.call(self.ebok.meters)
+        await self.call(self.ebok.renew)
+        self.measurement.renewals += 1
+        self.measurement.last_renewal = self.measurement.last_answer
 
     async def fetch_all(self) -> OrlenData:
         raw_meters = await self.call(self.ebok.meters)

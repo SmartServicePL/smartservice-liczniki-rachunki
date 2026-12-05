@@ -71,6 +71,12 @@ class EbokClient:
             raise EbokCodeError(code, message if isinstance(message, str) else None)
         return data
 
+    async def renew(self) -> None:
+        """The lightest call of eBOK - the count of unread messages, no data of the
+        account; its answer moves the token's expiry ahead (keeps the session)."""
+
+        await self._call("GET", "/notification/get-unreaded-count")
+
     async def meters(self) -> list[dict[str, Any]]:
         data = await self._call("GET", "/crm/get-ppg-list")
         return _objects(data.get("PpgList"))
