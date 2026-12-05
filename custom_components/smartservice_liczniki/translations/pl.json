@@ -3,13 +3,14 @@
     "step": {
       "user": {
         "title": "Liczniki dostawców",
-        "description": "Wybierz dostawcę, którego liczniki i rachunki chcesz widzieć w Home Assistant.",
+        "description": "Krok 1 z 3 – Orlen – Gaz: odczyty gazomierza i rachunki za gaz z eBOK myORLEN. Każdy krok możesz pominąć.",
         "menu_options": {
-          "orlen": "Gaz – Orlen (eBOK myORLEN)"
+          "orlen": "Zaloguj się kontem ORLEN ID",
+          "pomin_orlen": "Pomiń – nie mam gazu z Orlen"
         }
       },
       "orlen": {
-        "title": "Gaz – Orlen",
+        "title": "Orlen – Gaz",
         "description": "Zaloguj się tak samo jak w eBOK myORLEN (konto ORLEN ID). Hasło zostaje tylko w Twoim Home Assistant.",
         "data": {
           "username": "E-mail",
@@ -33,6 +34,74 @@
         "data": {
           "password": "Hasło"
         }
+      },
+      "energa24": {
+        "title": "Energa24 – rachunki za prąd",
+        "description": "Krok 2 z 3 – rachunki za prąd z ENERGA24.\n\n{przyczyna}Wybierz, jak się zalogować, albo pomiń ten krok.",
+        "menu_options": {
+          "energa24_konto": "Zaloguj się kontem Energa24 (e-mail i hasło)",
+          "energa24_oid": "Zaloguj się kontem ORLEN ID",
+          "pomin_energa24": "Pomiń – nie mam rachunków Energa"
+        }
+      },
+      "energa24_polaczone": {
+        "title": "Energa24 – rachunki za prąd",
+        "description": "Krok 2 z 3 – rachunki za prąd z ENERGA24.\n\nTwoje konto Energa24 jest połączone z ORLEN ID ({username}), więc nie trzeba logować się drugi raz.",
+        "menu_options": {
+          "energa24_dodaj": "Dodaj rachunki Energa24",
+          "pomin_energa24": "Pomiń"
+        }
+      },
+      "energa24_konto": {
+        "title": "Energa24 – logowanie",
+        "description": "{przyczyna}Zaloguj się tak samo jak na 24.energa.pl kontem Energa24. Hasło zostaje tylko w Twoim Home Assistant.",
+        "data": {
+          "username": "E-mail",
+          "password": "Hasło"
+        },
+        "data_description": {
+          "username": "Adres e-mail konta Energa24.",
+          "password": "Hasło konta Energa24."
+        }
+      },
+      "energa24_oid": {
+        "title": "Energa24 przez ORLEN ID",
+        "description": "{przyczyna}Zaloguj się kontem ORLEN ID połączonym z Energa24. Hasło nie jest zapisywane: po zalogowaniu integracja sama podtrzymuje sesję.",
+        "data": {
+          "username": "E-mail",
+          "password": "Hasło"
+        },
+        "data_description": {
+          "username": "Adres e-mail konta ORLEN ID.",
+          "password": "Hasło konta ORLEN ID."
+        }
+      },
+      "energa24_kod": {
+        "title": "Kod",
+        "description": "Energa24 albo ORLEN ID wysłały kod na telefon przypisany do konta. Wpisz go tutaj.",
+        "data": {
+          "kod": "Kod"
+        }
+      },
+      "mojlicznik": {
+        "title": "Mój Licznik – prąd",
+        "description": "Krok 3 z 3 – zużycie prądu godzina po godzinie z Mój Licznik (ENERGA-OPERATOR). Mój Licznik ma zawsze osobne logowanie.",
+        "menu_options": {
+          "mojlicznik_login": "Zaloguj się kontem Mój Licznik",
+          "pomin_mojlicznik": "Pomiń – nie mam Mój Licznik"
+        }
+      },
+      "mojlicznik_login": {
+        "title": "Mój Licznik – logowanie",
+        "description": "Zaloguj się tak samo jak na mojlicznik.energa-operator.pl. Hasło zostaje tylko w Twoim Home Assistant.",
+        "data": {
+          "username": "E-mail",
+          "password": "Hasło"
+        },
+        "data_description": {
+          "username": "Adres e-mail konta Mój Licznik.",
+          "password": "Hasło konta Mój Licznik."
+        }
       }
     },
     "error": {
@@ -45,12 +114,29 @@
       "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
       "ebok_code": "eBOK odpowiedział błędem.",
       "unknown": "Nieoczekiwany błąd.",
-      "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
+      "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji.",
+      "already_configured": "To konto jest już dodane. Pomiń ten krok albo wpisz inne konto.",
+      "e24_cannot_connect": "Brak połączenia z Energa24. Spróbuj za chwilę.",
+      "e24_invalid_auth": "Energa24 nie przyjęła e-maila albo hasła.",
+      "e24_page_changed": "Energa24 zmieniła stronę logowania. Potrzebna jest aktualizacja integracji.",
+      "e24_captcha": "Energa24 pokazuje captchę – zaloguj się raz na 24.energa.pl w przeglądarce, potem w integracji.",
+      "e24_token_rejected": "Sesja Energa24 wygasła – zaloguj się ponownie.",
+      "e24_not_linked": "To konto ORLEN ID nie jest połączone z Energa24. Zaloguj się kontem Energa24.",
+      "e24_no_account": "Na koncie Energa24 nie ma konta z rachunkami.",
+      "ml_cannot_connect": "Brak połączenia z Mój Licznik. Spróbuj za chwilę.",
+      "ml_invalid_auth": "Mój Licznik nie przyjął e-maila albo hasła.",
+      "ml_page_changed": "Mój Licznik zmienił swoje strony. Potrzebna jest aktualizacja integracji.",
+      "ml_captcha": "Mój Licznik pokazuje obrazek do przepisania (captcha) – zaloguj się raz na mojlicznik.energa-operator.pl w przeglądarce, potem w integracji.",
+      "ml_token_rejected": "Sesja Mój Licznik wygasła – zaloguj się ponownie.",
+      "ml_maintenance": "Mój Licznik ma przerwę serwisową. Integracja spróbuje sama później.",
+      "ml_too_many": "Mój Licznik prosi o wolniejsze zapytania. Integracja spróbuje sama później.",
+      "ml_no_meters": "Na koncie Mój Licznik nie ma żadnego licznika."
     },
     "abort": {
       "already_configured": "To konto jest już dodane.",
       "reauth_successful": "Zalogowano ponownie.",
-      "unique_id_mismatch": "To inne konto niż dodane wcześniej."
+      "unique_id_mismatch": "To inne konto niż dodane wcześniej.",
+      "nothing_chosen": "Nie wybrano żadnego dostawcy – nic nie zostało dodane."
     }
   },
   "entity": {
@@ -72,11 +158,29 @@
       },
       "kwh_na_m3": {
         "name": "Współczynnik konwersji"
+      },
+      "stan_poboru": {
+        "name": "Stan licznika – pobór"
+      },
+      "stan_oddania": {
+        "name": "Stan licznika – oddanie"
+      },
+      "pobor_wczoraj": {
+        "name": "Pobór wczoraj"
+      },
+      "oddanie_wczoraj": {
+        "name": "Oddanie wczoraj"
+      },
+      "czas_odczytu": {
+        "name": "Czas odczytu"
       }
     },
     "calendar": {
       "rachunki": {
         "name": "Rachunki za gaz"
+      },
+      "rachunki_prad": {
+        "name": "Rachunki za prąd"
       }
     }
   },
@@ -137,6 +241,54 @@
     },
     "relogin": {
       "message": "Sesja Orlen zakończona – zaloguj się ponownie."
+    },
+    "e24_cannot_connect": {
+      "message": "Brak połączenia z Energa24. Spróbuj za chwilę."
+    },
+    "e24_invalid_auth": {
+      "message": "Energa24 nie przyjęła e-maila albo hasła."
+    },
+    "e24_page_changed": {
+      "message": "Energa24 zmieniła stronę logowania. Potrzebna jest aktualizacja integracji."
+    },
+    "e24_captcha": {
+      "message": "Energa24 pokazuje captchę – zaloguj się raz na 24.energa.pl w przeglądarce, potem w integracji."
+    },
+    "e24_token_rejected": {
+      "message": "Sesja Energa24 wygasła – zaloguj się ponownie."
+    },
+    "e24_not_linked": {
+      "message": "To konto ORLEN ID nie jest połączone z Energa24. Zaloguj się kontem Energa24."
+    },
+    "e24_no_account": {
+      "message": "Na koncie Energa24 nie ma konta z rachunkami."
+    },
+    "ml_cannot_connect": {
+      "message": "Brak połączenia z Mój Licznik. Spróbuj za chwilę."
+    },
+    "ml_invalid_auth": {
+      "message": "Mój Licznik nie przyjął e-maila albo hasła."
+    },
+    "ml_page_changed": {
+      "message": "Mój Licznik zmienił swoje strony. Potrzebna jest aktualizacja integracji."
+    },
+    "ml_captcha": {
+      "message": "Mój Licznik pokazuje obrazek do przepisania (captcha) – zaloguj się raz na mojlicznik.energa-operator.pl w przeglądarce, potem w integracji."
+    },
+    "ml_token_rejected": {
+      "message": "Sesja Mój Licznik wygasła – zaloguj się ponownie."
+    },
+    "ml_maintenance": {
+      "message": "Mój Licznik ma przerwę serwisową. Integracja spróbuje sama później."
+    },
+    "ml_too_many": {
+      "message": "Mój Licznik prosi o wolniejsze zapytania. Integracja spróbuje sama później."
+    },
+    "ml_no_meters": {
+      "message": "Na koncie Mój Licznik nie ma żadnego licznika."
+    },
+    "only_gas": {
+      "message": "Ta akcja dotyczy tylko gazu Orlen."
     }
   },
   "issues": {
@@ -223,6 +375,204 @@
           "ebok_code": "eBOK odpowiedział błędem.",
           "unknown": "Nieoczekiwany błąd.",
           "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
+        }
+      }
+    },
+    "e24_page_changed": {
+      "title": "Energa24 zmieniła stronę logowania",
+      "description": "Integracja nie rozpoznaje nowej strony Energa24, więc nie pobiera rachunków za prąd. Pomoże aktualizacja integracji."
+    },
+    "e24_no_account": {
+      "title": "Energa24: brak konta z rachunkami",
+      "description": "Logowanie działa, ale Energa24 nie pokazuje żadnego konta z rachunkami. Sprawdź na 24.energa.pl, czy konto rozliczeniowe jest dodane."
+    },
+    "ml_page_changed": {
+      "title": "Mój Licznik zmienił swoje strony",
+      "description": "Integracja nie rozpoznaje nowych stron Mój Licznik, więc nie pobiera zużycia prądu. Pomoże aktualizacja integracji."
+    },
+    "ml_no_meters": {
+      "title": "Mój Licznik: brak licznika",
+      "description": "Logowanie działa, ale na koncie Mój Licznik nie ma żadnego licznika. Sprawdź na mojlicznik.energa-operator.pl, czy licznik jest dodany."
+    },
+    "ml_maintenance": {
+      "title": "Mój Licznik ma przerwę serwisową",
+      "description": "Mój Licznik pokazuje stronę przerwy serwisowej. Integracja spróbuje sama za 5 minut, a ten komunikat zniknie po udanym pobraniu."
+    },
+    "relogin_energa24": {
+      "title": "Energa24: zaloguj się ponownie",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Zaloguj się ponownie",
+            "description": "{przyczyna}Energa24 wymaga ponownego logowania konta {username}. Wpisz hasło do Energa24.",
+            "data": {
+              "password": "Hasło"
+            },
+            "data_description": {
+              "password": "Hasło konta Energa24."
+            }
+          },
+          "kod": {
+            "title": "Kod",
+            "description": "Energa24 wysłała kod na telefon przypisany do konta. Wpisz go tutaj.",
+            "data": {
+              "kod": "Kod"
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "Tego konta nie ma już w integracji."
+        },
+        "error": {
+          "e24_cannot_connect": "Brak połączenia z Energa24. Spróbuj za chwilę.",
+          "e24_invalid_auth": "Energa24 nie przyjęła e-maila albo hasła.",
+          "e24_page_changed": "Energa24 zmieniła stronę logowania. Potrzebna jest aktualizacja integracji.",
+          "e24_captcha": "Energa24 pokazuje captchę – zaloguj się raz na 24.energa.pl w przeglądarce, potem w integracji.",
+          "e24_token_rejected": "Sesja Energa24 wygasła – zaloguj się ponownie.",
+          "e24_not_linked": "To konto ORLEN ID nie jest połączone z Energa24. Zaloguj się kontem Energa24.",
+          "e24_no_account": "Na koncie Energa24 nie ma konta z rachunkami.",
+          "invalid_code": "Kod nie został przyjęty. Sprawdź SMS i wpisz kod jeszcze raz.",
+          "unknown": "Nieoczekiwany błąd."
+        }
+      }
+    },
+    "relogin_energa24_oid": {
+      "title": "Energa24: zaloguj się ponownie",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Zaloguj się ponownie",
+            "description": "{przyczyna}Energa24 wymaga ponownego logowania konta {username} przez ORLEN ID. Wpisz hasło ORLEN ID, potem kod z SMS-a.",
+            "data": {
+              "password": "Hasło"
+            },
+            "data_description": {
+              "password": "Hasło konta ORLEN ID."
+            }
+          },
+          "kod": {
+            "title": "Kod",
+            "description": "ORLEN ID wysłał kod SMS na telefon przypisany do konta. Wpisz go tutaj.",
+            "data": {
+              "kod": "Kod"
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "Tego konta nie ma już w integracji."
+        },
+        "error": {
+          "e24_cannot_connect": "Brak połączenia z Energa24. Spróbuj za chwilę.",
+          "e24_invalid_auth": "Energa24 nie przyjęła e-maila albo hasła.",
+          "e24_page_changed": "Energa24 zmieniła stronę logowania. Potrzebna jest aktualizacja integracji.",
+          "e24_captcha": "Energa24 pokazuje captchę – zaloguj się raz na 24.energa.pl w przeglądarce, potem w integracji.",
+          "e24_token_rejected": "Sesja Energa24 wygasła – zaloguj się ponownie.",
+          "e24_not_linked": "To konto ORLEN ID nie jest połączone z Energa24. Zaloguj się kontem Energa24.",
+          "e24_no_account": "Na koncie Energa24 nie ma konta z rachunkami.",
+          "invalid_code": "Kod nie został przyjęty. Sprawdź SMS i wpisz kod jeszcze raz.",
+          "unknown": "Nieoczekiwany błąd."
+        }
+      }
+    },
+    "captcha_energa24": {
+      "title": "Energa24 prosi o captchę",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Zaloguj się ponownie",
+            "description": "Energa24 pokazała captchę przy logowaniu, a integracja nigdy jej nie omija.\n\n1. Otwórz 24.energa.pl w przeglądarce i zaloguj się raz (z captchą).\n2. Wpisz tutaj hasło konta {username}.",
+            "data": {
+              "password": "Hasło"
+            },
+            "data_description": {
+              "password": "Hasło konta Energa24."
+            }
+          },
+          "kod": {
+            "title": "Kod",
+            "description": "Energa24 wysłała kod na telefon przypisany do konta. Wpisz go tutaj.",
+            "data": {
+              "kod": "Kod"
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "Tego konta nie ma już w integracji."
+        },
+        "error": {
+          "e24_cannot_connect": "Brak połączenia z Energa24. Spróbuj za chwilę.",
+          "e24_invalid_auth": "Energa24 nie przyjęła e-maila albo hasła.",
+          "e24_page_changed": "Energa24 zmieniła stronę logowania. Potrzebna jest aktualizacja integracji.",
+          "e24_captcha": "Energa24 pokazuje captchę – zaloguj się raz na 24.energa.pl w przeglądarce, potem w integracji.",
+          "e24_token_rejected": "Sesja Energa24 wygasła – zaloguj się ponownie.",
+          "e24_not_linked": "To konto ORLEN ID nie jest połączone z Energa24. Zaloguj się kontem Energa24.",
+          "e24_no_account": "Na koncie Energa24 nie ma konta z rachunkami.",
+          "invalid_code": "Kod nie został przyjęty. Sprawdź SMS i wpisz kod jeszcze raz.",
+          "unknown": "Nieoczekiwany błąd."
+        }
+      }
+    },
+    "relogin_mojlicznik": {
+      "title": "Mój Licznik: zaloguj się ponownie",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Zaloguj się ponownie",
+            "description": "{przyczyna}Mój Licznik wymaga ponownego logowania konta {username}. Wpisz hasło do Mój Licznik.",
+            "data": {
+              "password": "Hasło"
+            },
+            "data_description": {
+              "password": "Hasło konta Mój Licznik."
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "Tego konta nie ma już w integracji."
+        },
+        "error": {
+          "ml_cannot_connect": "Brak połączenia z Mój Licznik. Spróbuj za chwilę.",
+          "ml_invalid_auth": "Mój Licznik nie przyjął e-maila albo hasła.",
+          "ml_page_changed": "Mój Licznik zmienił swoje strony. Potrzebna jest aktualizacja integracji.",
+          "ml_captcha": "Mój Licznik pokazuje obrazek do przepisania (captcha) – zaloguj się raz na mojlicznik.energa-operator.pl w przeglądarce, potem w integracji.",
+          "ml_token_rejected": "Sesja Mój Licznik wygasła – zaloguj się ponownie.",
+          "ml_maintenance": "Mój Licznik ma przerwę serwisową. Integracja spróbuje sama później.",
+          "ml_too_many": "Mój Licznik prosi o wolniejsze zapytania. Integracja spróbuje sama później.",
+          "ml_no_meters": "Na koncie Mój Licznik nie ma żadnego licznika.",
+          "invalid_code": "Kod nie został przyjęty. Sprawdź SMS i wpisz kod jeszcze raz.",
+          "unknown": "Nieoczekiwany błąd."
+        }
+      }
+    },
+    "captcha_mojlicznik": {
+      "title": "Mój Licznik prosi o captchę",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Zaloguj się ponownie",
+            "description": "Mój Licznik pokazał obrazek do przepisania (captcha), a integracja nigdy go nie omija.\n\n1. Otwórz mojlicznik.energa-operator.pl w przeglądarce i zaloguj się raz.\n2. Wpisz tutaj hasło konta {username}.",
+            "data": {
+              "password": "Hasło"
+            },
+            "data_description": {
+              "password": "Hasło konta Mój Licznik."
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "Tego konta nie ma już w integracji."
+        },
+        "error": {
+          "ml_cannot_connect": "Brak połączenia z Mój Licznik. Spróbuj za chwilę.",
+          "ml_invalid_auth": "Mój Licznik nie przyjął e-maila albo hasła.",
+          "ml_page_changed": "Mój Licznik zmienił swoje strony. Potrzebna jest aktualizacja integracji.",
+          "ml_captcha": "Mój Licznik pokazuje obrazek do przepisania (captcha) – zaloguj się raz na mojlicznik.energa-operator.pl w przeglądarce, potem w integracji.",
+          "ml_token_rejected": "Sesja Mój Licznik wygasła – zaloguj się ponownie.",
+          "ml_maintenance": "Mój Licznik ma przerwę serwisową. Integracja spróbuje sama później.",
+          "ml_too_many": "Mój Licznik prosi o wolniejsze zapytania. Integracja spróbuje sama później.",
+          "ml_no_meters": "Na koncie Mój Licznik nie ma żadnego licznika.",
+          "invalid_code": "Kod nie został przyjęty. Sprawdź SMS i wpisz kod jeszcze raz.",
+          "unknown": "Nieoczekiwany błąd."
         }
       }
     }

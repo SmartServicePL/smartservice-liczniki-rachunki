@@ -3,13 +3,14 @@
     "step": {
       "user": {
         "title": "Supplier meters",
-        "description": "Choose the supplier whose meters and bills you want in Home Assistant.",
+        "description": "Step 1 of 3 – Orlen – Gas: gas meter readings and gas bills from eBOK myORLEN. You can skip every step.",
         "menu_options": {
-          "orlen": "Gas – Orlen (eBOK myORLEN)"
+          "orlen": "Log in with the ORLEN ID account",
+          "pomin_orlen": "Skip – no gas from Orlen"
         }
       },
       "orlen": {
-        "title": "Gas – Orlen",
+        "title": "Orlen – Gas",
         "description": "Log in as in eBOK myORLEN (ORLEN ID account). The password stays only in your Home Assistant.",
         "data": {
           "username": "E-mail",
@@ -33,6 +34,74 @@
         "data": {
           "password": "Password"
         }
+      },
+      "energa24": {
+        "title": "Energa24 – electricity bills",
+        "description": "Step 2 of 3 – electricity bills from ENERGA24.\n\n{przyczyna}Choose how to log in, or skip this step.",
+        "menu_options": {
+          "energa24_konto": "Log in with the Energa24 account (e-mail and password)",
+          "energa24_oid": "Log in with the ORLEN ID account",
+          "pomin_energa24": "Skip – no Energa bills"
+        }
+      },
+      "energa24_polaczone": {
+        "title": "Energa24 – electricity bills",
+        "description": "Step 2 of 3 – electricity bills from ENERGA24.\n\nYour Energa24 account is linked with ORLEN ID ({username}), so there is no second login.",
+        "menu_options": {
+          "energa24_dodaj": "Add the Energa24 bills",
+          "pomin_energa24": "Skip"
+        }
+      },
+      "energa24_konto": {
+        "title": "Energa24 – login",
+        "description": "{przyczyna}Log in as at 24.energa.pl with the Energa24 account. The password stays only in your Home Assistant.",
+        "data": {
+          "username": "E-mail",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "E-mail of the Energa24 account.",
+          "password": "Password of the Energa24 account."
+        }
+      },
+      "energa24_oid": {
+        "title": "Energa24 with ORLEN ID",
+        "description": "{przyczyna}Log in with the ORLEN ID account linked with Energa24. The password is not saved: after the login the integration keeps the session itself.",
+        "data": {
+          "username": "E-mail",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "E-mail of the ORLEN ID account.",
+          "password": "Password of the ORLEN ID account."
+        }
+      },
+      "energa24_kod": {
+        "title": "Code",
+        "description": "Energa24 or ORLEN ID sent a code to the phone of the account. Enter it here.",
+        "data": {
+          "kod": "Code"
+        }
+      },
+      "mojlicznik": {
+        "title": "Mój Licznik – electricity",
+        "description": "Step 3 of 3 – electricity hour by hour from Mój Licznik (ENERGA-OPERATOR). Mój Licznik always has its own login.",
+        "menu_options": {
+          "mojlicznik_login": "Log in with the Mój Licznik account",
+          "pomin_mojlicznik": "Skip – no Mój Licznik"
+        }
+      },
+      "mojlicznik_login": {
+        "title": "Mój Licznik – login",
+        "description": "Log in as at mojlicznik.energa-operator.pl. The password stays only in your Home Assistant.",
+        "data": {
+          "username": "E-mail",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "E-mail of the Mój Licznik account.",
+          "password": "Password of the Mój Licznik account."
+        }
       }
     },
     "error": {
@@ -45,12 +114,29 @@
       "token_rejected": "The Orlen session expired - log in again.",
       "ebok_code": "eBOK answered with an error.",
       "unknown": "Unexpected error.",
-      "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
+      "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration.",
+      "already_configured": "This account is already added. Skip this step or enter another account.",
+      "e24_cannot_connect": "No connection to Energa24. Try again in a moment.",
+      "e24_invalid_auth": "Energa24 refused the e-mail or the password.",
+      "e24_page_changed": "Energa24 changed its login page. The integration needs an update.",
+      "e24_captcha": "Energa24 shows a captcha - log in once at 24.energa.pl in a browser, then in the integration.",
+      "e24_token_rejected": "The Energa24 session expired - log in again.",
+      "e24_not_linked": "This ORLEN ID account is not linked with Energa24. Log in with the Energa24 account.",
+      "e24_no_account": "The Energa24 login shows no account with bills.",
+      "ml_cannot_connect": "No connection to Mój Licznik. Try again in a moment.",
+      "ml_invalid_auth": "Mój Licznik refused the e-mail or the password.",
+      "ml_page_changed": "Mój Licznik changed its pages. The integration needs an update.",
+      "ml_captcha": "Mój Licznik shows a captcha - log in once at mojlicznik.energa-operator.pl in a browser, then in the integration.",
+      "ml_token_rejected": "The Mój Licznik session expired - log in again.",
+      "ml_maintenance": "Mój Licznik has a service break. The integration tries again by itself later.",
+      "ml_too_many": "Mój Licznik asks for fewer calls. The integration tries again by itself later.",
+      "ml_no_meters": "The Mój Licznik account has no meter."
     },
     "abort": {
       "already_configured": "This account is already added.",
       "reauth_successful": "Logged in again.",
-      "unique_id_mismatch": "This is a different account than the one added."
+      "unique_id_mismatch": "This is a different account than the one added.",
+      "nothing_chosen": "No supplier was chosen - nothing was added."
     }
   },
   "entity": {
@@ -72,11 +158,29 @@
       },
       "kwh_na_m3": {
         "name": "Conversion factor"
+      },
+      "stan_poboru": {
+        "name": "Meter reading – from the grid"
+      },
+      "stan_oddania": {
+        "name": "Meter reading – to the grid"
+      },
+      "pobor_wczoraj": {
+        "name": "From the grid yesterday"
+      },
+      "oddanie_wczoraj": {
+        "name": "To the grid yesterday"
+      },
+      "czas_odczytu": {
+        "name": "Reading time"
       }
     },
     "calendar": {
       "rachunki": {
         "name": "Gas bills"
+      },
+      "rachunki_prad": {
+        "name": "Electricity bills"
       }
     }
   },
@@ -137,6 +241,54 @@
     },
     "relogin": {
       "message": "The Orlen session ended - log in again."
+    },
+    "e24_cannot_connect": {
+      "message": "No connection to Energa24. Try again in a moment."
+    },
+    "e24_invalid_auth": {
+      "message": "Energa24 refused the e-mail or the password."
+    },
+    "e24_page_changed": {
+      "message": "Energa24 changed its login page. The integration needs an update."
+    },
+    "e24_captcha": {
+      "message": "Energa24 shows a captcha - log in once at 24.energa.pl in a browser, then in the integration."
+    },
+    "e24_token_rejected": {
+      "message": "The Energa24 session expired - log in again."
+    },
+    "e24_not_linked": {
+      "message": "This ORLEN ID account is not linked with Energa24. Log in with the Energa24 account."
+    },
+    "e24_no_account": {
+      "message": "The Energa24 login shows no account with bills."
+    },
+    "ml_cannot_connect": {
+      "message": "No connection to Mój Licznik. Try again in a moment."
+    },
+    "ml_invalid_auth": {
+      "message": "Mój Licznik refused the e-mail or the password."
+    },
+    "ml_page_changed": {
+      "message": "Mój Licznik changed its pages. The integration needs an update."
+    },
+    "ml_captcha": {
+      "message": "Mój Licznik shows a captcha - log in once at mojlicznik.energa-operator.pl in a browser, then in the integration."
+    },
+    "ml_token_rejected": {
+      "message": "The Mój Licznik session expired - log in again."
+    },
+    "ml_maintenance": {
+      "message": "Mój Licznik has a service break. The integration tries again by itself later."
+    },
+    "ml_too_many": {
+      "message": "Mój Licznik asks for fewer calls. The integration tries again by itself later."
+    },
+    "ml_no_meters": {
+      "message": "The Mój Licznik account has no meter."
+    },
+    "only_gas": {
+      "message": "This action is for the gas of Orlen only."
     }
   },
   "issues": {
@@ -223,6 +375,204 @@
           "ebok_code": "eBOK answered with an error.",
           "unknown": "Unexpected error.",
           "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
+        }
+      }
+    },
+    "e24_page_changed": {
+      "title": "Energa24 changed its login page",
+      "description": "The integration does not recognise the new Energa24 page, so it downloads no electricity bills. An update of the integration will help."
+    },
+    "e24_no_account": {
+      "title": "Energa24: no account with bills",
+      "description": "The login works, but Energa24 shows no account with bills. Check at 24.energa.pl that the billing account is added."
+    },
+    "ml_page_changed": {
+      "title": "Mój Licznik changed its pages",
+      "description": "The integration does not recognise the new Mój Licznik pages, so it downloads no electricity use. An update of the integration will help."
+    },
+    "ml_no_meters": {
+      "title": "Mój Licznik: no meter",
+      "description": "The login works, but the Mój Licznik account has no meter. Check at mojlicznik.energa-operator.pl that the meter is added."
+    },
+    "ml_maintenance": {
+      "title": "Mój Licznik has a service break",
+      "description": "Mój Licznik shows its service break page. The integration tries again by itself in 5 minutes, and this message goes away after a successful download."
+    },
+    "relogin_energa24": {
+      "title": "Energa24: log in again",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Log in again",
+            "description": "{przyczyna}Energa24 needs a new login of {username}. Enter the Energa24 password.",
+            "data": {
+              "password": "Password"
+            },
+            "data_description": {
+              "password": "Password of the Energa24 account."
+            }
+          },
+          "kod": {
+            "title": "Code",
+            "description": "Energa24 sent a code to the phone of the account. Enter it here.",
+            "data": {
+              "kod": "Code"
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "This account is no longer in the integration."
+        },
+        "error": {
+          "e24_cannot_connect": "No connection to Energa24. Try again in a moment.",
+          "e24_invalid_auth": "Energa24 refused the e-mail or the password.",
+          "e24_page_changed": "Energa24 changed its login page. The integration needs an update.",
+          "e24_captcha": "Energa24 shows a captcha - log in once at 24.energa.pl in a browser, then in the integration.",
+          "e24_token_rejected": "The Energa24 session expired - log in again.",
+          "e24_not_linked": "This ORLEN ID account is not linked with Energa24. Log in with the Energa24 account.",
+          "e24_no_account": "The Energa24 login shows no account with bills.",
+          "invalid_code": "The code was not accepted. Check the SMS and enter it again.",
+          "unknown": "Unexpected error."
+        }
+      }
+    },
+    "relogin_energa24_oid": {
+      "title": "Energa24: log in again",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Log in again",
+            "description": "{przyczyna}Energa24 needs a new login of {username} with ORLEN ID. Enter the ORLEN ID password, then the code from the SMS.",
+            "data": {
+              "password": "Password"
+            },
+            "data_description": {
+              "password": "Password of the ORLEN ID account."
+            }
+          },
+          "kod": {
+            "title": "Code",
+            "description": "ORLEN ID sent an SMS code to the phone of the account. Enter it here.",
+            "data": {
+              "kod": "Code"
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "This account is no longer in the integration."
+        },
+        "error": {
+          "e24_cannot_connect": "No connection to Energa24. Try again in a moment.",
+          "e24_invalid_auth": "Energa24 refused the e-mail or the password.",
+          "e24_page_changed": "Energa24 changed its login page. The integration needs an update.",
+          "e24_captcha": "Energa24 shows a captcha - log in once at 24.energa.pl in a browser, then in the integration.",
+          "e24_token_rejected": "The Energa24 session expired - log in again.",
+          "e24_not_linked": "This ORLEN ID account is not linked with Energa24. Log in with the Energa24 account.",
+          "e24_no_account": "The Energa24 login shows no account with bills.",
+          "invalid_code": "The code was not accepted. Check the SMS and enter it again.",
+          "unknown": "Unexpected error."
+        }
+      }
+    },
+    "captcha_energa24": {
+      "title": "Energa24 asks for a captcha",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Log in again",
+            "description": "Energa24 showed a captcha at login, and the integration never bypasses it.\n\n1. Open 24.energa.pl in a browser and log in once (with the captcha).\n2. Enter the password of {username} here.",
+            "data": {
+              "password": "Password"
+            },
+            "data_description": {
+              "password": "Password of the Energa24 account."
+            }
+          },
+          "kod": {
+            "title": "Code",
+            "description": "Energa24 sent a code to the phone of the account. Enter it here.",
+            "data": {
+              "kod": "Code"
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "This account is no longer in the integration."
+        },
+        "error": {
+          "e24_cannot_connect": "No connection to Energa24. Try again in a moment.",
+          "e24_invalid_auth": "Energa24 refused the e-mail or the password.",
+          "e24_page_changed": "Energa24 changed its login page. The integration needs an update.",
+          "e24_captcha": "Energa24 shows a captcha - log in once at 24.energa.pl in a browser, then in the integration.",
+          "e24_token_rejected": "The Energa24 session expired - log in again.",
+          "e24_not_linked": "This ORLEN ID account is not linked with Energa24. Log in with the Energa24 account.",
+          "e24_no_account": "The Energa24 login shows no account with bills.",
+          "invalid_code": "The code was not accepted. Check the SMS and enter it again.",
+          "unknown": "Unexpected error."
+        }
+      }
+    },
+    "relogin_mojlicznik": {
+      "title": "Mój Licznik: log in again",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Log in again",
+            "description": "{przyczyna}Mój Licznik needs a new login of {username}. Enter the Mój Licznik password.",
+            "data": {
+              "password": "Password"
+            },
+            "data_description": {
+              "password": "Password of the Mój Licznik account."
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "This account is no longer in the integration."
+        },
+        "error": {
+          "ml_cannot_connect": "No connection to Mój Licznik. Try again in a moment.",
+          "ml_invalid_auth": "Mój Licznik refused the e-mail or the password.",
+          "ml_page_changed": "Mój Licznik changed its pages. The integration needs an update.",
+          "ml_captcha": "Mój Licznik shows a captcha - log in once at mojlicznik.energa-operator.pl in a browser, then in the integration.",
+          "ml_token_rejected": "The Mój Licznik session expired - log in again.",
+          "ml_maintenance": "Mój Licznik has a service break. The integration tries again by itself later.",
+          "ml_too_many": "Mój Licznik asks for fewer calls. The integration tries again by itself later.",
+          "ml_no_meters": "The Mój Licznik account has no meter.",
+          "invalid_code": "The code was not accepted. Check the SMS and enter it again.",
+          "unknown": "Unexpected error."
+        }
+      }
+    },
+    "captcha_mojlicznik": {
+      "title": "Mój Licznik asks for a captcha",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Log in again",
+            "description": "Mój Licznik showed a captcha, and the integration never bypasses it.\n\n1. Open mojlicznik.energa-operator.pl in a browser and log in once.\n2. Enter the password of {username} here.",
+            "data": {
+              "password": "Password"
+            },
+            "data_description": {
+              "password": "Password of the Mój Licznik account."
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "This account is no longer in the integration."
+        },
+        "error": {
+          "ml_cannot_connect": "No connection to Mój Licznik. Try again in a moment.",
+          "ml_invalid_auth": "Mój Licznik refused the e-mail or the password.",
+          "ml_page_changed": "Mój Licznik changed its pages. The integration needs an update.",
+          "ml_captcha": "Mój Licznik shows a captcha - log in once at mojlicznik.energa-operator.pl in a browser, then in the integration.",
+          "ml_token_rejected": "The Mój Licznik session expired - log in again.",
+          "ml_maintenance": "Mój Licznik has a service break. The integration tries again by itself later.",
+          "ml_too_many": "Mój Licznik asks for fewer calls. The integration tries again by itself later.",
+          "ml_no_meters": "The Mój Licznik account has no meter.",
+          "invalid_code": "The code was not accepted. Check the SMS and enter it again.",
+          "unknown": "Unexpected error."
         }
       }
     }

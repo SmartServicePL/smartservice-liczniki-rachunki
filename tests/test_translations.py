@@ -30,10 +30,27 @@ def test_polish_has_the_same_keys() -> None:
 
 
 def test_every_error_key_has_a_text() -> None:
-    from custom_components.smartservice_liczniki.orlen import errors
+    from custom_components.smartservice_liczniki import errors
+    from custom_components.smartservice_liczniki.energa import errors as energa_errors
 
     texts = load("translations/pl.json")
-    for item in vars(errors).values():
-        if isinstance(item, type) and issubclass(item, errors.OrlenError):
-            assert item.key in texts["config"]["error"]
-            assert item.key in texts["exceptions"]
+    for module in (errors, energa_errors):
+        for item in vars(module).values():
+            if isinstance(item, type) and issubclass(item, errors.SupplierError):
+                assert item.key in texts["config"]["error"], item
+                assert item.key in texts["exceptions"], item
+
+
+def test_every_issue_of_the_coordinators_has_a_text() -> None:
+    from custom_components.smartservice_liczniki.coordinator import LOGIN_ISSUES
+    from custom_components.smartservice_liczniki.coordinator_energa import (
+        Energa24Coordinator,
+        MeterCoordinator,
+    )
+
+    issues = load("translations/pl.json")["issues"]
+    for key in LOGIN_ISSUES:
+        assert "haslo" in issues[key]["fix_flow"]["step"], key
+    for coordinator in (Energa24Coordinator, MeterCoordinator):
+        for error in coordinator.named_issues:
+            assert error.key in issues, error

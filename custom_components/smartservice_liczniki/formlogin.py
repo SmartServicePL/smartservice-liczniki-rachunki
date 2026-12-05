@@ -1,0 +1,225 @@
+"""A login through the pages of a Keycloak server (ORLEN ID, Energa24).
+
+The pages are read as forms: the login form is the one with a password field, the
+code form is the one with a single visible field. Field names are taken from the
+page, never guessed. A page that is neither is a named failure (``PageChanged``).
+A captcha is never answered and never bypassed (``CaptchaRequired``).
+
+Redirects are followed one by one, so a supplier can stop at its own address
+without loading it (``_stop``): the address of the last redirect holds the code.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+from typing import Any
+from urllib.parse import urljoin
+
+import aiohttp
+from yarl import URL
+
+from .errors import (
+    CannotConnect,
+    CaptchaRequired,
+    CodeRequired,
+    InvalidAuth,
+    InvalidCode,
+    PageChanged,
+)
+
+TIMEOUT = aiohttp.ClientTimeout(total=30)
+MAX_REDIRECTS = 15
+REDIRECTS = frozenset({301, 302, 303, 307, 308})
+VISIBLE_TYPES = frozenset({"text", "email", "tel", "number", "password", ""})
+IGNORED_TYPES = frozenset({"hidden", "submit", "button", "checkbox", "radio", "image", "reset"})
+# The challenge widgets of the common captcha services (the visible element, not a script
+# alone). A page with one of them is a captcha: never answered, never bypassed.
+CAPTCHA_MARKERS = ("g-recaptcha", "h-captcha", "cf-turnstile", "frc-captcha")
+
+
+def has_captcha(html: str) -> bool:
+    text = html.lower()
+    return any(
+        f'class="{marker}' in text or f"class='{marker}" in text for marker in CAPTCHA_MARKERS
+    )
+
+
+@dataclass(slots=True)
+class Form:
+    """One ``<form>`` of a page: where it goes and its inputs."""
+
+    action: str
+    method: str
+    hidden: dict[str, str] = field(default_factory=dict)
+    visible: list[tuple[str, str]] = field(default_factory=list)  # (name, type)
+    ident: str = ""
+
+    @property
+    def password_field(self) -> str | None:
+        return next((name for name, kind in self.visible if kind == "password"), None)
+
+    @property
+    def user_field(self) -> str | None:
+        return next(
+            (name for name, kind in self.visible if kind in {"text", "email", ""}), None
+        )
+
+
+class _FormParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.forms: list[Form] = []
+        self._current: Form | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {key: value or "" for key, value in attrs}
+        if tag == "form":
+            self._current = Form(
+                action=values.get("action", ""),
+                method=values.get("method", "get").lower(),
+                ident=values.get("id", ""),
+            )
+            self.forms.append(self._current)
+        elif tag == "input" and self._current is not None:
+            name = values.get("name")
+            if not name:
+                return
+            kind = values.get("type", "").lower()
+            if kind == "hidden":
+                self._current.hidden[name] = values.get("value", "")
+            elif kind not in IGNORED_TYPES and kind in VISIBLE_TYPES:
+                self._current.visible.append((name, kind))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form":
+            self._current = None
+
+
+def parse_forms(html: str) -> list[Form]:
+    parser = _FormParser()
+    parser.feed(html)
+    return parser.forms
+
+
+class FormLogin:
+    """The steps of a login: password, then the code when asked. One instance holds
+    the waiting code form between the steps."""
+
+    # The refusals of this supplier (subclasses with their own messages).
+    invalid_auth: type[Exception] = InvalidAuth
+    cannot_connect: type[Exception] = CannotConnect
+    page_changed: type[Exception] = PageChanged
+    captcha: type[Exception] = CaptchaRequired
+
+    def __init__(self, session: aiohttp.ClientSession) -> None:
+        self._session = session
+        self._pending: tuple[URL, Form] | None = None
+        self.code_requests = 0
+        # The address where the login ended (``_done``).
+        self.final_url: URL | None = None
+
+    # -- what a supplier gives ----------------------------------------------------
+
+    async def _begin(self) -> tuple[URL, str]:
+        """The first page of the login."""
+
+        raise NotImplementedError
+
+    def _done(self, url: URL) -> bool:
+        """The address that means: logged in."""
+
+        raise NotImplementedError
+
+    def _stop(self, url: URL) -> bool:
+        """A redirect not followed: its address is the result (default: none)."""
+
+        return False
+
+    # -- pages -------------------------------------------------------------------
+
+    async def _page(self, method: str, url: str, **kwargs: Any) -> tuple[URL, str]:
+        """A page after its redirects, followed one by one."""
+
+        target = URL(url)
+        for _hop in range(MAX_REDIRECTS):
+            try:
+                async with self._session.request(
+                    method, target, timeout=TIMEOUT, allow_redirects=False, **kwargs
+                ) as resp:
+                    if resp.status >= 500:
+                        raise self.cannot_connect(f"HTTP {resp.status}")
+                    location = resp.headers.get("Location")
+                    if resp.status in REDIRECTS and location:
+                        following = URL(urljoin(str(resp.url), location))
+                    else:
+                        return resp.url, await resp.text()
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise self.cannot_connect(type(err).__name__) from err
+            if self._stop(following):
+                return following, ""
+            if resp.status in (307, 308):
+                target = following
+                continue
+            method, target, kwargs = "GET", following, {}
+        raise self.page_changed("too many redirects")
+
+    async def _submit(self, page_url: URL, form: Form, values: dict[str, str]) -> tuple[URL, str]:
+        target = urljoin(str(page_url), form.action) if form.action else str(page_url)
+        data = {**form.hidden, **values}
+        if form.method == "post":
+            return await self._page("POST", target, data=data)
+        return await self._page("GET", target, params=data)
+
+    # -- steps -------------------------------------------------------------------
+
+    async def start(self, username: str, password: str) -> bool:
+        """Password step. True: logged in; False: the code is needed."""
+
+        self._pending = None
+        url, html = await self._begin()
+        if self._done(url):
+            self.final_url = url
+            return True
+        form = next((f for f in parse_forms(html) if f.password_field), None)
+        if has_captcha(html):
+            raise self.captcha
+        if form is None or form.user_field is None:
+            raise self.page_changed("no login form")
+        assert form.password_field is not None
+        url, html = await self._submit(
+            url, form, {form.user_field: username, form.password_field: password}
+        )
+        return self._after(url, html, self.invalid_auth)
+
+    async def submit_code(self, code: str) -> bool:
+        """Code step. True: logged in."""
+
+        if self._pending is None:
+            raise CodeRequired("no code form waiting")
+        page_url, form = self._pending
+        self._pending = None
+        name = form.visible[0][0]
+        url, html = await self._submit(page_url, form, {name: code.strip()})
+        return self._after(url, html, InvalidCode)
+
+    def _after(self, url: URL, html: str, refused: type[Exception]) -> bool:
+        if self._done(url):
+            self.final_url = url
+            return True
+        if has_captcha(html):
+            raise self.captcha
+        forms = parse_forms(html)
+        if any(f.password_field and f.user_field for f in forms):
+            raise refused()
+        single = [f for f in forms if len(f.visible) == 1]
+        code_form = next((f for f in single if f.password_field is None), None) or next(
+            iter(single), None
+        )
+        if code_form is None:
+            raise self.page_changed("unknown page after login")
+        self._pending = (url, code_form)
+        if refused is InvalidCode:
+            raise InvalidCode()
+        self.code_requests += 1
+        return False

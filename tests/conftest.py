@@ -24,6 +24,7 @@ from custom_components.smartservice_liczniki.const import (
 from custom_components.smartservice_liczniki.orlen.account import OrlenAccount
 from custom_components.smartservice_liczniki.orlen.login import OrlenLogin
 
+from .fake_energa import FakeEnerga24, FakeMojLicznik
 from .fake_orlen import PASSWORD, USERNAME, FakeOrlen
 
 
@@ -41,9 +42,10 @@ def statistics_only_where_checked(
     marked ``statystyki`` write them."""
 
     if request.node.get_closest_marker("statystyki") is None:
-        from custom_components.smartservice_liczniki import coordinator
+        from custom_components.smartservice_liczniki import coordinator, coordinator_energa
 
         monkeypatch.setattr(coordinator, "import_meter", lambda *args: 0)
+        monkeypatch.setattr(coordinator_energa, "import_energy", lambda *args: 0)
 
 
 @pytest.fixture
@@ -57,10 +59,38 @@ async def orlen(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[FakeOrlen]:
     await server.close()
 
 
+@pytest.fixture
+async def energa24(
+    orlen: FakeOrlen, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[FakeEnerga24]:
+    """Energa24 on a local port; its ORLEN ID is the simulated Orlen."""
+
+    fake = FakeEnerga24(oid_base=orlen.base)
+    server = TestServer(fake.app(), host="127.0.0.1")
+    await server.start_server()
+    fake.base = str(server.make_url("")).rstrip("/")
+    monkeypatch.setattr(const, "ENERGA24_URL", fake.base)
+    yield fake
+    await server.close()
+
+
+@pytest.fixture
+async def mojlicznik(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[FakeMojLicznik]:
+    fake = FakeMojLicznik()
+    server = TestServer(fake.app(), host="127.0.0.1")
+    await server.start_server()
+    fake.base = str(server.make_url("")).rstrip("/")
+    monkeypatch.setattr(const, "MOJLICZNIK_API_URL", fake.base + "/api/dp")
+    monkeypatch.setattr(const, "MOJLICZNIK_WWW_URL", fake.base + "/www/dp")
+    monkeypatch.setattr(const, "MOJLICZNIK_CALL_GAP", 0.0)
+    yield fake
+    await server.close()
+
+
 def entry_for(device_id: str = "d" * 32) -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
-        title="Orlen – gaz",
+        title="Orlen – Gaz",
         unique_id=f"orlen_{USERNAME}",
         data={
             CONF_PROVIDER: PROVIDER_ORLEN,

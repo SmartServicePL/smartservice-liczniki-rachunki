@@ -16,10 +16,11 @@ import re
 from typing import Any
 
 from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
-from homeassistant.const import UnitOfVolume
+from homeassistant.const import UnitOfEnergy, UnitOfVolume
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
+from .energa.models import MeterPoint
 from .orlen.models import Invoice, Meter, Reading
 
 HOUR = timedelta(hours=1)
@@ -84,8 +85,8 @@ def cost_hours(invoices: Iterable[Invoice], zone: tzinfo) -> list[tuple[datetime
     return sorted(hours.items())
 
 
-def cumulative(hours: list[tuple[datetime, float]]) -> list[StatisticData]:
-    total = 0.0
+def cumulative(hours: list[tuple[datetime, float]], start: float = 0.0) -> list[StatisticData]:
+    total = start
     out: list[StatisticData] = []
     for moment, amount in hours:
         total += amount
@@ -139,3 +140,38 @@ def import_meter(hass: HomeAssistant, meter: Meter, invoices: list[Invoice], zon
             cost,
         )
     return len(gas)
+
+
+# -- electricity (Mój Licznik) ---------------------------------------------------------
+
+ENERGY_KINDS = {"plus": ("pobor", "pobór z sieci"), "minus": ("oddanie", "oddanie do sieci")}
+
+
+def energy_statistic_id(point: MeterPoint, kind: str) -> str:
+    return f"{DOMAIN}:prad_{ENERGY_KINDS[kind][0]}_{statistic_slug(point.key)}"
+
+
+def import_energy(hass: HomeAssistant, point: MeterPoint) -> int:
+    """The energy of a meter point by its real hours (kWh), A+ and, when the meter gives
+    it, A-. The whole kept history is written again, so corrections land in place."""
+
+    from homeassistant.components.recorder.statistics import async_add_external_statistics
+
+    written = 0
+    kinds = ["plus", "minus"] if point.exports else ["plus"]
+    for kind in kinds:
+        hours = sorted((point.plus if kind == "plus" else point.minus).items())
+        # The energy of hours dropped from the kept history stays in the sum.
+        rows = cumulative(hours, point.offset_plus if kind == "plus" else point.offset_minus)
+        if not rows:
+            continue
+        label = f"Prąd …{point.key[-4:]} – {ENERGY_KINDS[kind][1]}"
+        async_add_external_statistics(
+            hass,
+            _metadata(
+                energy_statistic_id(point, kind), label, UnitOfEnergy.KILO_WATT_HOUR, "energy"
+            ),
+            rows,
+        )
+        written += len(rows)
+    return written

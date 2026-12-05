@@ -1,8 +1,12 @@
 # Lista zmian
 
-## 0.1.0
+## 1.0.0
 
 - Gaz – Orlen (eBOK myORLEN): logowanie kontem ORLEN ID z kodem SMS, wszystkie odczyty i rachunki, statystyki zużycia i kosztu dla panelu Energia, encje stanu, kalendarz rachunków, akcje „historia” i „wyślij odczyt”, diagnostyka bez danych osobowych.
 - Naprawy z ponownym logowaniem w środku (hasło, kod SMS): po captchy i po odrzuconym haśle; do tego czasu integracja sama się nie loguje, także po restarcie. Blokada 5 minut widoczna w Naprawach, znika sama.
 - Sesja Orlen nie wygasa: jedno lekkie zapytanie co 5 minut, bez logowania w tle (nowe logowanie zawsze wymaga kodu SMS). Restart i aktualizacja nie zrywają sesji. Gdy sesja jednak wygaśnie, od razu naprawa „Zaloguj się ponownie”.
 - Pełne pobranie odczytów i rachunków raz na dobę w nocy, zaraz po kreatorze i po ponownym zalogowaniu.
+- Energa24 (rachunki za prąd): kwota do zapłaty, ostatni rachunek i kalendarz rachunków. Kreator sam sprawdza, czy konto Energa24 jest połączone z ORLEN ID; jeśli tak, nie pyta drugi raz, jeśli nie, mówi dlaczego i prosi o osobne logowanie.
+- Mój Licznik (prąd): stan licznika, pobór i oddanie z wczoraj, statystyki godzinowe dla panelu Energia; hasło tylko w treści zapytania, nigdy w adresie; formularz portalu, gdy aplikacja nie przyjmie logowania.
+- Jeden kreator: Orlen – Gaz, Energa24, Mój Licznik; każdy krok można pominąć.
+- Sesje Energa24 i Mój Licznik podtrzymywane co 5 minut; zakończona sesja wraca sama (zapisane hasło najwyżej raz na godzinę albo sesja ORLEN ID), inaczej od razu naprawa „Zaloguj się ponownie” z powodem.

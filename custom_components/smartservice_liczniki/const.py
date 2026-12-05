@@ -14,7 +14,11 @@ ZONE: Final = ZoneInfo(TIME_ZONE)
 # Config entry keys.
 CONF_PROVIDER: Final = "provider"
 CONF_DEVICE_ID: Final = "device_id"
+CONF_ORLEN_ID: Final = "orlen_id"
 PROVIDER_ORLEN: Final = "orlen"
+PROVIDER_ENERGA24: Final = "energa24"
+PROVIDER_MOJLICZNIK: Final = "mojlicznik"
+PROVIDERS: Final = (PROVIDER_ORLEN, PROVIDER_ENERGA24, PROVIDER_MOJLICZNIK)
 
 # Orlen eBOK (gas). The base address is a constructor argument of the clients, so
 # the tests point it at the local simulated server.
@@ -62,5 +66,36 @@ CANCELLED_STATUSES: Final = frozenset({"ANUL_KLIENT", "ANUL"})
 
 # Sending a reading: a jump above this many m³ needs the confirmation flag.
 READING_JUMP_M3: Final = 500.0
+
+# Energa24 (the bills of ENERGA-OBRÓT): the portal's Keycloak (public client with PKCE).
+# Its access token lives about 5 minutes and its refresh token ends after 30 minutes
+# without use, so the call every 5 minutes is a refresh of the token (no data). The
+# ORLEN ID login is the realm's identity provider ``keycloak-oidc``.
+ENERGA24_URL: Final = "https://24.energa.pl"
+ENERGA24_REALM: Final = "Energa-Selfcare"
+ENERGA24_CLIENT: Final = "energa-selfcare"
+ENERGA24_ORLEN_ID: Final = "keycloak-oidc"
+ENERGA24_PAGE_SIZE: Final = 50
+ENERGA24_HISTORY_DAYS: Final = 730
+
+# Mój Licznik (the meter of ENERGA-OPERATOR): the API of the mobile application, the
+# password in the body of a POST (never in an address); when the API refuses that
+# login, the portal's own form (also a POST). Data come for finished days (hours
+# 3-6 hours late), Energa corrects earlier days: every pass reads the last days again.
+MOJLICZNIK_API_URL: Final = "https://api-mojlicznik.energa-operator.pl/dp"
+MOJLICZNIK_WWW_URL: Final = "https://mojlicznik.energa-operator.pl/dp"
+MOJLICZNIK_FIRST_DAYS: Final = 7
+MOJLICZNIK_RECHECK_DAYS: Final = 3
+MOJLICZNIK_BACKFILL_DAYS: Final = 14
+MOJLICZNIK_HISTORY_DAYS: Final = 400
+# At most one call a second (more gives 429 according to the users of the API).
+MOJLICZNIK_CALL_GAP: Final = 1.0
+
+# Energa24 with its own account and Mój Licznik have no SMS code: a session that
+# ended is opened again with the saved password, at most once an hour (more often a
+# portal may answer with a captcha). Orlen never: its login always needs the SMS code.
+RELOGIN_EVERY: Final = timedelta(hours=1)
+
+USER_AGENT: Final = "SmartServiceLiczniki/1.0 (Home Assistant)"
 
 STORAGE_VERSION: Final = 1

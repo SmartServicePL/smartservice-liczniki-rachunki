@@ -131,6 +131,8 @@ class FakeOrlen:
     sessions: set[str] = field(default_factory=set)
     trusted_devices: set[str] = field(default_factory=set)
     pending_device: str | None = None
+    pending_redirect: str | None = None
+    other_service_logins: int = 0
     seen_passwords: list[str] = field(default_factory=list)
 
     def expire_tokens(self) -> None:
@@ -268,8 +270,19 @@ class FakeOrlen:
     # -- ORLEN ID -----------------------------------------------------------------
 
     async def auth(self, request: web.Request) -> web.Response:
+        # Another service of ORLEN ID (Energa24 through its identity provider) comes
+        # back to its own address; eBOK to its callback.
+        redirect = request.query.get("redirect_uri")
+        self.pending_redirect = (
+            f"{redirect}?code=oc1&state={request.query.get('state', '')}"
+            if redirect and request.query.get("client_id") == "energa24-web"
+            else None
+        )
+        if self.pending_redirect:
+            self.pending_device = None
+            self.other_service_logins += 1
         if request.cookies.get("KEYCLOAK_IDENTITY") in self.identities:
-            raise web.HTTPFound("/auth/oid/callback?code=c1&state=st1")
+            raise web.HTTPFound(self.pending_redirect or "/auth/oid/callback?code=c1&state=st1")
         if self.login_page_changed:
             return web.Response(text=UNKNOWN_PAGE, content_type="text/html")
         error = CAPTCHA if self.captcha == "login" else ""
@@ -301,7 +314,7 @@ class FakeOrlen:
             self.trusted_devices.add(self.pending_device)
         identity = secrets.token_hex(8)
         self.identities.add(identity)
-        response = web.HTTPFound("/auth/oid/callback?code=c1&state=st1")
+        response = web.HTTPFound(self.pending_redirect or "/auth/oid/callback?code=c1&state=st1")
         response.set_cookie("KEYCLOAK_IDENTITY", identity, path="/realms/oid/")
         raise response
 

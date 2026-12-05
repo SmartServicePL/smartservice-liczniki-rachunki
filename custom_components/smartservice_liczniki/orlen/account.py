@@ -11,40 +11,18 @@ alive with the lightest call, and when eBOK refuses the token (or there is none)
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import UTC, datetime, tzinfo
 from typing import Any, TypeVar
 
 import aiohttp
-from yarl import URL
 
+from ..session import Measurement, export_cookies, import_cookies, measurement_from
 from .ebok import EbokClient
 from .errors import TokenRejected
 from .models import OrlenData, invoice_from, meter_from, reading_from
 
 T = TypeVar("T")
-# Cookies of these hosts are kept between restarts (the single sign-on session and
-# the device of eBOK); nothing else of the cookie jar is stored.
-MAX_COOKIES = 60
-
-
-@dataclass(slots=True)
-class Measurement:
-    """How the session behaves - no personal data, only moments and counters."""
-
-    token_obtained: str | None = None
-    last_answer: str | None = None
-    last_reported_expiry: str | None = None
-    logins: int = 0
-    code_requests: int = 0
-    token_rejections: int = 0
-    # The longest time a token lived from being obtained to the first refusal.
-    longest_token_seconds: int | None = None
-    last_token_seconds: int | None = None
-    calls: int = 0
-    # The light calls that kept the session (renewals) and the last one.
-    renewals: int = 0
-    last_renewal: str | None = None
 
 
 def _now() -> datetime:
@@ -85,6 +63,12 @@ class OrlenAccount:
     @property
     def has_token(self) -> bool:
         return bool(self.ebok.token)
+
+    @property
+    def token_expires(self) -> datetime | None:
+        """The last expiry eBOK reported (it slides with every answered call)."""
+
+        return self.ebok.token_expires
 
     def session_seconds(self) -> int | None:
         """How long the living token has lived so far."""
@@ -142,12 +126,7 @@ class OrlenAccount:
     # -- persistence -------------------------------------------------------------
 
     def export_state(self) -> dict[str, Any]:
-        cookies = [
-            {"name": morsel.key, "value": morsel.value, "domain": morsel["domain"],
-             "path": morsel["path"] or "/"}
-            for morsel in self._session.cookie_jar
-            if morsel["domain"]
-        ][:MAX_COOKIES]
+        cookies = export_cookies(self._session)
         return {
             "token": self.ebok.token,
             "token_expires": self.ebok.token_expires.isoformat()
@@ -159,25 +138,9 @@ class OrlenAccount:
         }
 
     def import_state(self, state: dict[str, Any]) -> None:
-        for cookie in state.get("cookies") or []:
-            if not isinstance(cookie, dict):
-                continue
-            domain = str(cookie.get("domain") or "").lstrip(".")
-            if not domain:
-                continue
-            scheme = URL(self._ebok_url).scheme or "https"
-            port = URL(self._ebok_url).port if domain == URL(self._ebok_url).host else None
-            netloc = f"{domain}:{port}" if port else domain
-            self._session.cookie_jar.update_cookies(
-                {str(cookie.get("name")): str(cookie.get("value", ""))},
-                URL(f"{scheme}://{netloc}{cookie.get('path') or '/'}"),
-            )
-        measurement = state.get("measurement")
-        if isinstance(measurement, dict):
-            known = set(Measurement.__dataclass_fields__)
-            self.measurement = Measurement(
-                **{key: value for key, value in measurement.items() if key in known}
-            )
+        import_cookies(self._session, state.get("cookies"), self._ebok_url)
+        if isinstance(state.get("measurement"), dict):
+            self.measurement = measurement_from(state["measurement"])
         token = state.get("token")
         if isinstance(token, str) and token:
             self.ebok.token = token

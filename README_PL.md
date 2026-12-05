@@ -2,7 +2,11 @@
 
 Odczyty liczników i rachunki dostawców energii w Home Assistant.
 
-Wersja 0.1.0: **gaz – Orlen (eBOK myORLEN)**. Moduł Energa (Mój Licznik i rachunki ENERGA24) jest w przygotowaniu.
+Wersja 1.0.0. Jedna integracja, jeden kreator, każdego dostawcę można pominąć:
+
+- **Orlen – Gaz** (eBOK myORLEN): odczyty gazomierza i rachunki za gaz;
+- **Energa24** (ENERGA-OBRÓT): rachunki za prąd;
+- **Mój Licznik** (ENERGA-OPERATOR): zużycie prądu godzina po godzinie, pobór i oddanie do sieci.
 
 ## Co daje
 
@@ -14,9 +18,17 @@ Wersja 0.1.0: **gaz – Orlen (eBOK myORLEN)**. Moduł Energa (Mój Licznik i ra
 - **Akcja `smartservice_liczniki.wyslij_odczyt`**: wysyła odczyt gazomierza; odczyt niższy od ostatniego albo wyższy o ponad 500 m³ wymaga zaznaczenia „Potwierdzam”; odmowy Orlen mają własne komunikaty.
 - **Diagnostyka bez danych osobowych**: liczby odczytów i rachunków, zakresy dat i pomiar sesji (jak długo żyje token).
 
-## Logowanie
+## Energa24 i Mój Licznik
 
-Kreator prowadzi krok po kroku: dostawca → e-mail i hasło konta ORLEN ID → kod SMS, jeśli Orlen go wyśle.
+- **Energa24**: kwota do zapłaty, ostatni rachunek (kwota, data wystawienia, stan „do zapłaty” / „opłacona”) i kalendarz rachunków za prąd dla każdego konta rozliczeniowego.
+- **Mój Licznik**: stan licznika (pobór, a przy instalacji oddającej prąd także oddanie), pobór i oddanie z wczoraj, dni z ostatnich dwóch miesięcy w atrybucie `dni` oraz statystyki godzinowe dla panelu Energia (`smartservice_liczniki:prad_pobor_…`, `smartservice_liczniki:prad_oddanie_…`). Dane przychodzą za zakończone doby; ostatnie dni są czytane ponownie, bo Energa je poprawia. Pierwsze pobranie bierze ostatni tydzień, każde kolejne dokłada starsze dni małymi paczkami (do ok. 13 miesięcy wstecz), najwyżej jedno zapytanie na sekundę.
+- **Logowanie Energa24**: po zalogowaniu do Orlen kreator sam sprawdza, czy konto Energa24 jest połączone z tym samym ORLEN ID. Jeśli tak, nie pyta drugi raz. Jeśli nie, mówi dlaczego i prosi o osobne logowanie (kontem Energa24 albo ORLEN ID). Strony łączenia kont integracja nigdy nie wypełnia.
+- **Logowanie Mój Licznik**: zawsze osobne. Hasło idzie tylko w treści zapytania, nigdy w adresie. Gdy aplikacja Mój Licznik nie przyjmie logowania, integracja używa formularza portalu.
+- **Sesje**: podtrzymanie co 5 minut jak przy gazie (Energa24: odnowienie tokenu; Mój Licznik: sprawdzenie sesji, bez danych). Konto Energa24 z własnym hasłem i Mój Licznik nie mają kodu SMS, więc zakończoną sesję integracja otwiera ponownie zapisanym hasłem, najwyżej raz na godzinę. Energa24 przez ORLEN ID wraca przez sesję ORLEN ID, bez hasła i bez SMS-a. Gdy to się nie uda, od razu pojawia się naprawa „Zaloguj się ponownie” z powodem (np. „Mój Licznik nie przyjął zapisanego hasła”). Przerwa serwisowa, brak licznika i zmiana stron są widoczne w **Naprawach** z nazwą przyczyny.
+
+## Logowanie do Orlen
+
+Kreator prowadzi krok po kroku: Orlen – Gaz (e-mail i hasło konta ORLEN ID, kod SMS, jeśli Orlen go wyśle) → Energa24 → Mój Licznik.
 
 - Hasło zostaje tylko w Twoim Home Assistant.
 - Integracja ma stały identyfikator urządzenia, więc Orlen pamięta je i nie prosi o SMS przy każdym logowaniu.
@@ -30,8 +42,9 @@ Kreator prowadzi krok po kroku: dostawca → e-mail i hasło konta ORLEN ID → 
 ## Instalacja
 
 1. Smart Service HA → **Integracje Smart Service** → „Liczniki dostawców” → **Zainstaluj**.
-2. Przejdź kreator: dostawca, logowanie, kod SMS.
+2. Przejdź kreator: Orlen – Gaz, Energa24, Mój Licznik (każdy krok można pominąć).
 3. **Panel Energia → Gaz → Dodaj źródło gazu**: wybierz statystykę „Gaz Orlen …”. Jeśli wcześniej był tam inny sensor gazu, usuń go z panelu, żeby gaz nie liczył się dwa razy.
+4. **Panel Energia → Sieć elektryczna**: pobór z sieci „Prąd … – pobór z sieci”, oddanie do sieci „Prąd … – oddanie do sieci”. Inne źródło tych samych danych usuń z panelu.
 
 Wymaga Home Assistant 2026.7 lub nowszego.
 

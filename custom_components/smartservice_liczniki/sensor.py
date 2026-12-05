@@ -21,7 +21,9 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import LicznikiConfigEntry
 from .const import DOMAIN
 from .coordinator import OrlenCoordinator
+from .coordinator_energa import Energa24Coordinator, MeterCoordinator
 from .orlen.models import Invoice, Meter, OrlenData
+from .sensor_energa import bill_entities, point_entities
 
 PARALLEL_UPDATES = 0
 # The readings of the last years on the meter's entity, for programs that build
@@ -189,6 +191,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
+    if isinstance(coordinator, Energa24Coordinator):
+        async_add_entities(bill_entities(coordinator))
+        return
+    if isinstance(coordinator, MeterCoordinator):
+        async_add_entities(point_entities(coordinator))
+        return
+    assert isinstance(coordinator, OrlenCoordinator)
     entities: list[SensorEntity] = [
         AccountSensor(coordinator, description) for description in ACCOUNT_SENSORS
     ]

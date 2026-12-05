@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant import config_entries
@@ -11,9 +12,31 @@ from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.smartservice_liczniki.const import CONF_DEVICE_ID, DOMAIN
 
+from .fake_energa import FakeEnerga24
 from .fake_orlen import CODE, PASSWORD, USERNAME, FakeOrlen
 
 LOGIN = {CONF_USERNAME: f" {USERNAME} ", CONF_PASSWORD: PASSWORD}
+
+
+@pytest.fixture(autouse=True)
+def energa_answers(energa24: FakeEnerga24) -> FakeEnerga24:
+    """After the gas the wizard checks Energa24: the simulated one answers here."""
+
+    return energa24
+
+
+async def skip_the_rest(hass: HomeAssistant, result: dict) -> dict:
+    """Energa24 and Mój Licznik skipped: the gas alone."""
+
+    assert result["type"] is FlowResultType.MENU
+    assert "pomin_energa24" in result["menu_options"]
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "pomin_energa24"}
+    )
+    assert result["step_id"] == "mojlicznik"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "pomin_mojlicznik"}
+    )
 
 
 async def start(hass: HomeAssistant) -> dict:
@@ -21,7 +44,7 @@ async def start(hass: HomeAssistant) -> dict:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["orlen"]
+    assert result["menu_options"] == ["orlen", "pomin_orlen"]
     return await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "orlen"}
     )
@@ -35,7 +58,9 @@ async def test_password_and_code_create_the_entry(hass: HomeAssistant, orlen: Fa
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"kod": "111111"})
     assert result["errors"] == {"base": "invalid_code"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"kod": CODE})
+    result = await skip_the_rest(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Orlen – Gaz"
     assert result["data"][CONF_USERNAME] == USERNAME
     assert len(result["data"][CONF_DEVICE_ID]) == 32
     await hass.async_block_till_done()
@@ -81,8 +106,9 @@ async def test_same_account_twice(
 ) -> None:
     result = await start(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    # The other suppliers can still be added: the step names it and can be skipped.
+    assert result["step_id"] == "orlen"
+    assert result["errors"] == {"base": "already_configured"}
 
 
 async def test_reauthentication(

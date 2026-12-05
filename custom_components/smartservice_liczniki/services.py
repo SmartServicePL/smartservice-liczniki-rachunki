@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, service
 
-from .const import DOMAIN, READING_JUMP_M3, ZONE
+from .const import CONF_PROVIDER, DOMAIN, PROVIDER_ORLEN, READING_JUMP_M3, ZONE
 from .orlen.ebok import READING_CODES
 from .orlen.errors import EbokCodeError, OrlenError, TokenRejected
 
@@ -39,6 +39,9 @@ def _coordinator(hass: HomeAssistant, entry_id: str) -> OrlenCoordinator:
     entry = hass.config_entries.async_get_entry(entry_id)
     if entry is None or entry.domain != DOMAIN:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_entry")
+    if entry.data.get(CONF_PROVIDER, PROVIDER_ORLEN) != PROVIDER_ORLEN:
+        # The history of readings and sending a reading are the gas of Orlen only.
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="only_gas")
     if entry.state is not ConfigEntryState.LOADED:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
     return entry.runtime_data

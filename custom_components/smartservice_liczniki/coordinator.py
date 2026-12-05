@@ -1,10 +1,12 @@
-"""The coordinator of one Orlen account.
+"""The coordinators of the supplier accounts.
 
-The session of eBOK is kept alive with one light call every 5 minutes; a new login
-always needs an SMS code, so nothing here ever logs in: when eBOK refuses the token
-the person gets the reason and „Zaloguj ponownie” at once (repairs.py). The full
-download (readings, invoices) runs once a day at a minute of the night fixed for the
-home, and right after the wizard or a new login.
+``SupplierCoordinator`` holds the pace that is the same for every supplier: one light
+call every 5 minutes keeps the session, the full download runs once a day at a minute
+of the night fixed for the home (and right after the wizard or a new login), errors
+make the pause grow, and a session that ended goes to the person at once with the
+reason and „Zaloguj ponownie” (repairs.py).
+
+Orlen: a new login always needs an SMS code, so nothing here ever logs in.
 """
 
 from __future__ import annotations
@@ -36,19 +38,34 @@ from .const import (
     STORE_EVERY,
     ZONE,
 )
+from .errors import (
+    CaptchaRequired,
+    LockedOut,
+    PageChanged,
+    SupplierError,
+    TokenRejected,
+)
 from .orlen.account import OrlenAccount
-from .orlen.errors import CaptchaRequired, LockedOut, OrlenError, PageChanged, TokenRejected
 from .orlen.models import OrlenData, data_to_store
 from .statistics import import_meter
 
 LOGGER = logging.getLogger(__name__)
 
 
-# The repairs whose way out is a new login (repairs.LoginRepairFlow).
+# The repairs whose way out is a new login (repairs.LoginRepairFlow), per supplier.
 RELOGIN = "relogin"
-LOGIN_ISSUES = (CaptchaRequired.key, RELOGIN)
+LOGIN_ISSUES = (
+    CaptchaRequired.key,
+    RELOGIN,
+    "relogin_energa24",
+    "relogin_energa24_oid",
+    "captcha_energa24",
+    "relogin_mojlicznik",
+    "captcha_mojlicznik",
+)
 # Why the session ended, when it is known: said before the general sentence of the
-# repair ({przyczyna}). The token lives about an hour after the last answered call.
+# repair ({przyczyna}). The token of Orlen lives about an hour after the last answered
+# call; the refresh token of Energa24 30 minutes after its last use.
 CAUSES: dict[str, dict[str, str]] = {
     "ha": {
         "pl": "Home Assistant nie działał dłużej niż godzinę – ",
@@ -57,6 +74,26 @@ CAUSES: dict[str, dict[str, str]] = {
     "siec": {
         "pl": "Internet albo Orlen nie odpowiadał dłużej niż godzinę – ",
         "en": "The internet or Orlen did not answer for more than an hour - ",
+    },
+    "ha_e24": {
+        "pl": "Home Assistant nie działał dłużej niż pół godziny – ",
+        "en": "Home Assistant was off for more than half an hour - ",
+    },
+    "siec_e24": {
+        "pl": "Internet albo Energa24 nie odpowiadała dłużej niż pół godziny – ",
+        "en": "The internet or Energa24 did not answer for more than half an hour - ",
+    },
+    "haslo_e24": {
+        "pl": "Energa24 nie przyjęła zapisanego hasła – ",
+        "en": "Energa24 did not accept the saved password - ",
+    },
+    "kod_e24": {
+        "pl": "Energa24 poprosiła o dodatkowy kod – ",
+        "en": "Energa24 asked for an extra code - ",
+    },
+    "haslo_ml": {
+        "pl": "Mój Licznik nie przyjął zapisanego hasła – ",
+        "en": "Mój Licznik did not accept the saved password - ",
     },
 }
 SESSION_GAP = timedelta(minutes=55)
@@ -78,12 +115,21 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
-    config_entry: ConfigEntry
+class SupplierCoordinator[D](DataUpdateCoordinator[D]):
+    """The pace of one supplier account (see the module's description)."""
 
-    def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, account: OrlenAccount, store: Store
-    ) -> None:
+    config_entry: ConfigEntry
+    # The repair of a session that ended, and of a captcha at a login of the module.
+    relogin_key = RELOGIN
+    captcha_key = CaptchaRequired.key
+    # Gap without answers after which the session is known to be gone, and the causes.
+    session_gap = SESSION_GAP
+    cause_ha = "ha"
+    cause_network = "siec"
+    # Failures named in the repairs (no button; gone after the next good download).
+    named_issues: tuple[type[SupplierError], ...] = (PageChanged,)
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, account: Any, store: Store) -> None:
         super().__init__(
             hass,
             LOGGER,
@@ -122,7 +168,7 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         self._force_full = True
         self._retry_at = None
 
-    def use_stored(self, data: OrlenData) -> None:
+    def use_stored(self, data: D) -> None:
         """Data kept from before a restart: the session is renewed at once, the full
         download waits for its night."""
 
@@ -165,14 +211,28 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         steps = self.failures - KEEP_ALIVE_FAILURES_BEFORE_BACKOFF + 1
         pause = min(KEEP_ALIVE_MAX_PAUSE, KEEP_ALIVE_BACKOFF_STEP * steps)
         # While the token lives, the next try comes before its reported expiry.
-        last_try = self.account.ebok.token_expires
+        last_try = self.account.token_expires
         if last_try is not None and last_try - KEEP_ALIVE_EXPIRY_MARGIN > now:
             pause = min(pause, last_try - KEEP_ALIVE_EXPIRY_MARGIN - now)
         return max(KEEP_ALIVE_INTERVAL, pause)
 
     # -- one pass ------------------------------------------------------------------
 
-    async def _async_update_data(self) -> OrlenData:
+    # -- what a supplier gives ---------------------------------------------------------
+
+    async def _fetch(self, now: datetime) -> D:
+        raise NotImplementedError
+
+    def _to_store(self, data: D | None) -> dict[str, Any] | None:
+        raise NotImplementedError
+
+    def _import_statistics(self, data: D) -> None:
+        return
+
+    def _data_diagnostics(self, data: D | None) -> dict[str, Any]:
+        return {}
+
+    async def _async_update_data(self) -> D:
         if self.stopped is not None:
             raise UpdateFailed(translation_domain=DOMAIN, translation_key=self.stopped)
         now = _now()
@@ -181,13 +241,21 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
             if full:
                 last = self._last_slot(now).date()
                 self._tries[last] = self._tries.get(last, 0) + 1
-                data = await self.account.fetch_all()
+                data = await self._fetch(now)
             else:
                 await self.account.keep_alive()
                 data = self.data
         except TokenRejected as err:
-            await self.session_ended()
-            raise UpdateFailed(translation_domain=DOMAIN, translation_key=RELOGIN) from err
+            await self.session_ended(getattr(err, "cause", None))
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
+        except CaptchaRequired as err:
+            # Only at a login of the module itself (never Orlen): the person logs in once
+            # in a browser, then in the repair. Nothing calls the supplier until then.
+            self.last_error = err.key
+            self.stopped = self.captcha_key
+            self._raise_issue(self.captcha_key, fixable=True)
+            await self.async_save_state(self.data)
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
         except LockedOut as err:
             self._failed(err, full, now)
             self.update_interval = LOCKOUT_RETRY
@@ -197,9 +265,9 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
                 translation_key=err.key,
                 retry_after=LOCKOUT_RETRY.total_seconds(),
             ) from err
-        except OrlenError as err:
+        except SupplierError as err:
             self._failed(err, full, now)
-            if isinstance(err, PageChanged):
+            if isinstance(err, self.named_issues):
                 self._raise_issue(err.key)
             raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
         self.last_error = None
@@ -214,11 +282,11 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
             await self.async_save_state(data)
         else:
             self._save_later(now)
-        for key in (PageChanged.key, LockedOut.key, CaptchaRequired.key):
+        for key in (LockedOut.key, self.captcha_key, *(c.key for c in self.named_issues)):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id(self.config_entry, key))
         return data
 
-    def _failed(self, err: OrlenError, full: bool, now: datetime) -> None:
+    def _failed(self, err: SupplierError, full: bool, now: datetime) -> None:
         self.last_error = err.key
         self.failures += 1
         if full:
@@ -226,23 +294,24 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         self.update_interval = self._pause(now)
         self._save_later(now)
 
-    async def session_ended(self) -> None:
-        """eBOK refused the token: the reason and „Zaloguj ponownie” at once, no tries."""
+    async def session_ended(self, cause: str | None = None) -> None:
+        """The supplier refused the session: the reason and „Zaloguj ponownie” at once,
+        no tries."""
 
         self.last_error = TokenRejected.key
-        self.stopped = RELOGIN
-        self.cause = self._cause()
+        self.stopped = self.relogin_key
+        self.cause = cause or self._cause()
         language = "pl" if str(self.hass.config.language).startswith("pl") else "en"
-        text = CAUSES[self.cause][language] if self.cause else ""
-        self._raise_issue(RELOGIN, fixable=True, przyczyna=text)
+        text = CAUSES[self.cause][language] if self.cause in CAUSES else ""
+        self._raise_issue(self.relogin_key, fixable=True, przyczyna=text)
         await self.async_save_state(self.data)
 
     # -- kept between restarts ----------------------------------------------------
 
-    def _stored(self, data: OrlenData | None) -> dict[str, Any]:
-        return {**self.account.export_state(), "data": data_to_store(data)}
+    def _stored(self, data: D | None) -> dict[str, Any]:
+        return {**self.account.export_state(), "data": self._to_store(data)}
 
-    async def async_save_state(self, data: OrlenData | None = None) -> None:
+    async def async_save_state(self, data: D | None = None) -> None:
         self._saved_at = _now()
         await self.store.async_save(self._stored(data if data is not None else self.data))
 
@@ -258,14 +327,14 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         hour without failures: Home Assistant was off; otherwise not known."""
 
         if self.failures > 0:
-            return "siec"
+            return self.cause_network
         last = self.account.measurement.last_answer
         try:
             answered = datetime.fromisoformat(last) if last else None
         except ValueError:
             answered = None
-        if answered is not None and _now() - answered >= SESSION_GAP:
-            return "ha"
+        if answered is not None and _now() - answered >= self.session_gap:
+            return self.cause_ha
         return None
 
     def _raise_issue(self, key: str, fixable: bool = False, **placeholders: str) -> None:
@@ -283,6 +352,44 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
             data={"entry_id": self.config_entry.entry_id},
         )
 
+    def diagnostics(self) -> dict[str, Any]:
+        data = self.data
+        now = _now()
+        lived = self.account.session_seconds()
+        expires = self.account.token_expires
+        return {
+            "ostatnie_pelne_pobranie": data.fetched_at.isoformat()  # type: ignore[attr-defined]
+            if data is not None and data.fetched_at  # type: ignore[attr-defined]
+            else None,
+            "nastepne_pelne_pobranie": self.next_full(now).isoformat(),
+            "ostatni_blad": self.last_error,
+            **self._data_diagnostics(data),
+            "sesja": {
+                **self.account.export_state()["measurement"],
+                "czas_zycia_min": lived // 60 if lived is not None else None,
+                "token_wazny_jeszcze_min": int((expires - now).total_seconds() // 60)
+                if expires is not None and self.account.has_token
+                else None,
+                "bledy_z_rzedu": self.failures,
+                "nastepne_odnowienie_min": int(self.update_interval.total_seconds() // 60)
+                if self.update_interval
+                else None,
+                "zatrzymana": self.stopped,
+            },
+        }
+
+
+class OrlenCoordinator(SupplierCoordinator[OrlenData]):
+    """One Orlen account (gas): nothing here ever logs in."""
+
+    account: OrlenAccount
+
+    async def _fetch(self, now: datetime) -> OrlenData:
+        return await self.account.fetch_all()
+
+    def _to_store(self, data: OrlenData | None) -> dict[str, Any] | None:
+        return data_to_store(data)
+
     def _import_statistics(self, data: OrlenData) -> None:
         if "recorder" not in self.hass.config.components:
             return
@@ -291,9 +398,7 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
             invoices = [i for i in data.invoices if meter.owns(i, alone)]
             self._imported[meter.key] = import_meter(self.hass, meter, invoices, ZONE)
 
-    def diagnostics(self) -> dict[str, Any]:
-        data = self.data
-        now = _now()
+    def _data_diagnostics(self, data: OrlenData | None) -> dict[str, Any]:
         meters: list[dict[str, Any]] = []
         invoices: dict[str, Any] = {}
         if data is not None:
@@ -316,26 +421,4 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
                 "do": max(issued).isoformat() if issued else None,
                 "nieoplacone": sum(1 for i in data.invoices if i.paid is False),
             }
-        lived = self.account.session_seconds()
-        expires = self.account.ebok.token_expires
-        return {
-            "ostatnie_pelne_pobranie": data.fetched_at.isoformat()
-            if data is not None and data.fetched_at
-            else None,
-            "nastepne_pelne_pobranie": self.next_full(now).isoformat(),
-            "ostatni_blad": self.last_error,
-            "liczniki": meters,
-            "rachunki": invoices,
-            "sesja": {
-                **self.account.export_state()["measurement"],
-                "czas_zycia_min": lived // 60 if lived is not None else None,
-                "token_wazny_jeszcze_min": int((expires - now).total_seconds() // 60)
-                if expires is not None and self.account.has_token
-                else None,
-                "bledy_z_rzedu": self.failures,
-                "nastepne_odnowienie_min": int(self.update_interval.total_seconds() // 60)
-                if self.update_interval
-                else None,
-                "zatrzymana": self.stopped,
-            },
-        }
+        return {"liczniki": meters, "rachunki": invoices}

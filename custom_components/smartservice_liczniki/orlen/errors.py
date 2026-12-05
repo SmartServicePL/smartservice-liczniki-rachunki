@@ -1,68 +1,31 @@
-"""Named failures of the Orlen module - every one has its own message in the UI."""
+"""The failures of the Orlen module (the shared classes, errors.py)."""
 
 from __future__ import annotations
 
+from ..errors import (
+    CannotConnect,
+    CaptchaRequired,
+    CodeRequired,
+    EbokCodeError,
+    InvalidAuth,
+    InvalidCode,
+    LockedOut,
+    OrlenError,
+    PageChanged,
+    SupplierError,
+    TokenRejected,
+)
 
-class OrlenError(Exception):
-    """Base of the Orlen failures."""
-
-    key = "unknown"
-
-
-class CannotConnect(OrlenError):
-    """No answer, a timeout or an answer that is not what the service sends."""
-
-    key = "cannot_connect"
-
-
-class InvalidAuth(OrlenError):
-    """ORLEN ID refused the e-mail or the password."""
-
-    key = "invalid_auth"
-
-
-class InvalidCode(OrlenError):
-    """ORLEN ID refused the SMS code."""
-
-    key = "invalid_code"
-
-
-class CodeRequired(OrlenError):
-    """ORLEN ID asks for an SMS code - only a person can give it."""
-
-    key = "code_required"
-
-
-class LockedOut(OrlenError):
-    """Code 1025: too many login attempts, logins locked for 5 minutes."""
-
-    key = "locked"
-
-
-class CaptchaRequired(OrlenError):
-    """ORLEN ID shows a captcha - it is never bypassed; only a person in a browser solves it."""
-
-    key = "captcha"
-
-
-class PageChanged(OrlenError):
-    """The login pages are not what this module knows - Orlen changed them."""
-
-    key = "page_changed"
-
-
-class TokenRejected(OrlenError):
-    """The eBOK token is no longer valid - a new login is needed."""
-
-    key = "token_rejected"
-
-
-class EbokCodeError(OrlenError):
-    """eBOK answered with a non-zero ``Code``."""
-
-    key = "ebok_code"
-
-    def __init__(self, code: int, message: str | None = None) -> None:
-        super().__init__(f"eBOK code {code}")
-        self.code = code
-        self.message = message
+__all__ = [
+    "CannotConnect",
+    "CaptchaRequired",
+    "CodeRequired",
+    "EbokCodeError",
+    "InvalidAuth",
+    "InvalidCode",
+    "LockedOut",
+    "OrlenError",
+    "PageChanged",
+    "SupplierError",
+    "TokenRejected",
+]
