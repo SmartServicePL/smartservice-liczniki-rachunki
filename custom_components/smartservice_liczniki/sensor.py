@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -24,6 +24,12 @@ from .coordinator import OrlenCoordinator
 from .orlen.models import Invoice, Meter, OrlenData
 
 PARALLEL_UPDATES = 0
+# The readings of the last years on the meter's entity, for programs that build
+# their own view of the gas (e.g. a year to year comparison). Kept out of the
+# recorder: the full history is in the statistics and the ``historia`` action.
+HISTORY_ATTRIBUTE = "odczyty"
+HISTORY_DAYS = 800
+HISTORY_MAX = 60
 
 
 def last_settlement(data: OrlenData) -> Invoice | None:
@@ -59,11 +65,17 @@ def _reading_attributes(meter: Meter) -> dict[str, Any]:
     latest = meter.latest()
     if latest is None:
         return {}
+    since = latest.day - timedelta(days=HISTORY_DAYS)
+    recent = [r for r in meter.readings if r.day >= since][-HISTORY_MAX:]
     return {
         "reading_date": latest.day.isoformat(),
         "reading_type": latest.kind,
         "reading_status": latest.status,
         "wear": latest.wear,
+        HISTORY_ATTRIBUTE: [
+            {"data": r.day.isoformat(), "m3": r.value, "typ": r.kind, "status": r.status}
+            for r in recent
+        ],
     }
 
 
@@ -209,6 +221,7 @@ class AccountSensor(CoordinatorEntity[OrlenCoordinator], SensorEntity):
 
 class MeterSensor(CoordinatorEntity[OrlenCoordinator], SensorEntity):
     _attr_has_entity_name = True
+    _unrecorded_attributes = frozenset({HISTORY_ATTRIBUTE})
     entity_description: MeterDescription
 
     def __init__(

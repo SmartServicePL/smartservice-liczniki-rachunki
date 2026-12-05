@@ -31,6 +31,12 @@ async def test_entities(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     assert meter.attributes["reading_type"] == "Receiver"
     assert meter.attributes["reading_status"] == "ROZL"
     assert "state_class" not in meter.attributes
+    history = meter.attributes["odczyty"]
+    assert [item["data"] for item in history] == [
+        "2026-06-02", "2026-08-03", "2026-10-05", "2026-11-04", "2026-12-02"
+    ]
+    assert history[1] == {"data": "2026-08-03", "m3": 1040.0, "typ": "Estimated",
+                          "status": "SZAC"}
     assert hass.states.get(f"{PREFIX}reading_date").state == "2026-12-02"
     due = hass.states.get(f"{ACCOUNT}to_pay")
     assert due.state == "600.0"
