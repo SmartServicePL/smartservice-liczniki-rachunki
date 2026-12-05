@@ -8,7 +8,6 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -37,6 +36,11 @@ from .statistics import import_meter
 LOGGER = logging.getLogger(__name__)
 
 
+# The repairs whose way out is a new login (repairs.LoginRepairFlow).
+RELOGIN = "relogin"
+LOGIN_ISSUES = (CaptchaRequired.key, RELOGIN)
+
+
 def issue_id(entry: ConfigEntry, key: str) -> str:
     return f"{entry.entry_id}_{key}"
 
@@ -59,9 +63,19 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         self.last_error: str | None = None
         self._force_full = True
         self._imported: dict[str, int] = {}
-        # A captcha stops every login until the person solves it (the repair "captcha"
-        # starts the reauthentication); no automatic attempt meanwhile.
-        self.stopped: str | None = None
+        # A captcha or a refused password stops every login until the person logs in
+        # again in the repair (repairs.py); no automatic attempt meanwhile, also after a
+        # restart: the open repair is the memory.
+        self.platforms_loaded = False
+        registry = ir.async_get(hass)
+        self.stopped: str | None = next(
+            (
+                key
+                for key in LOGIN_ISSUES
+                if registry.async_get_issue(DOMAIN, issue_id(entry, key)) is not None
+            ),
+            None,
+        )
 
     def request_full_refresh(self) -> None:
         self._force_full = True
@@ -84,7 +98,9 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
                 data = self.data
         except (CodeRequired, InvalidAuth) as err:
             self.last_error = err.key
-            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key=err.key) from err
+            self.stopped = RELOGIN
+            self._raise_issue(RELOGIN, fixable=True)
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
         except CaptchaRequired as err:
             self.last_error = err.key
             self.stopped = err.key

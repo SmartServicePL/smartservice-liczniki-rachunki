@@ -18,7 +18,7 @@ Polish description: [README_PL.md](README_PL.md).
 
 ## Login
 
-The wizard: supplier → e-mail and password of the ORLEN ID account → the SMS code when Orlen sends one. The password stays only in your Home Assistant. A fixed device id lets Orlen remember the device. One light call every 45 minutes keeps the session; the full download runs every 6 hours. When Orlen asks for a new SMS code, a reauthentication request appears in **Settings → Repairs**; a refused password is never retried by itself. A changed login page is reported in **Repairs** too.
+The wizard: supplier → e-mail and password of the ORLEN ID account → the SMS code when Orlen sends one. The password stays only in your Home Assistant. A fixed device id lets Orlen remember the device. One light call every 45 minutes keeps the session; the full download runs every 6 hours. When Orlen asks for a new SMS code, refuses the saved password or shows a captcha, a repair appears in **Settings → Repairs**: you log in again right there (password, then the SMS code); until then the integration does not log in by itself, also after a restart, and a captcha is never bypassed. A lockout after too many attempts (5 minutes) is shown in **Repairs** and goes away by itself. A changed login page is reported in **Repairs** too.
 
 ## Installation
 

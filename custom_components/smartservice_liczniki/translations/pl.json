@@ -134,6 +134,9 @@
     },
     "captcha": {
       "message": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
+    },
+    "relogin": {
+      "message": "Orlen nie przyjął zapisanego hasła — zaloguj się ponownie."
     }
   },
   "issues": {
@@ -145,16 +148,83 @@
       "title": "Orlen prosi o captchę",
       "fix_flow": {
         "step": {
-          "confirm": {
-            "title": "Orlen prosi o captchę",
-            "description": "Orlen pokazał captchę przy logowaniu, a integracja nigdy jej nie obchodzi. Do tego czasu nie loguje się sama.\\n\\n1. Otwórz ebok.myorlen.pl w przeglądarce i zaloguj się raz (z captchą).\\n2. Kliknij Zatwierdź — integracja poprosi o ponowne logowanie."
+          "haslo": {
+            "title": "Zaloguj się ponownie",
+            "description": "Orlen pokazał captchę przy logowaniu, a integracja nigdy jej nie obchodzi.\n\n1. Otwórz ebok.myorlen.pl w przeglądarce i zaloguj się raz (z captchą).\n2. Wpisz tutaj hasło konta {username}. Jeśli przyjdzie SMS, poprosimy o kod.",
+            "data": {
+              "password": "Hasło"
+            },
+            "data_description": {
+              "password": "Hasło konta ORLEN ID."
+            }
+          },
+          "kod": {
+            "title": "Kod SMS",
+            "description": "Orlen wysłał kod SMS na telefon przypisany do konta. Wpisz go tutaj.",
+            "data": {
+              "kod": "Kod z SMS"
+            }
           }
+        },
+        "abort": {
+          "entry_gone": "Tego konta nie ma już w integracji."
+        },
+        "error": {
+          "invalid_auth": "Orlen nie przyjął e-maila albo hasła.",
+          "invalid_code": "Orlen nie przyjął kodu. Sprawdź SMS i wpisz kod jeszcze raz.",
+          "code_required": "Orlen prosi o kod SMS – zaloguj się ponownie.",
+          "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
+          "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
+          "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
+          "token_rejected": "Sesja Orlen wygasła – trwa ponowne logowanie.",
+          "ebok_code": "eBOK odpowiedział błędem.",
+          "unknown": "Nieoczekiwany błąd.",
+          "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
         }
       }
     },
     "locked": {
       "title": "Orlen zablokował logowanie na 5 minut",
       "description": "Po zbyt wielu próbach logowania Orlen blokuje je na 5 minut. Integracja nie ponawia hasła; spróbuje sama za 5 minut, a ten komunikat zniknie po udanym pobraniu."
+    },
+    "relogin": {
+      "title": "Orlen: zaloguj się ponownie",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Zaloguj się ponownie",
+            "description": "Orlen nie przyjął zapisanego hasła konta {username}. Wpisz hasło. Jeśli przyjdzie SMS, poprosimy o kod.",
+            "data": {
+              "password": "Hasło"
+            },
+            "data_description": {
+              "password": "Hasło konta ORLEN ID."
+            }
+          },
+          "kod": {
+            "title": "Kod SMS",
+            "description": "Orlen wysłał kod SMS na telefon przypisany do konta. Wpisz go tutaj.",
+            "data": {
+              "kod": "Kod z SMS"
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "Tego konta nie ma już w integracji."
+        },
+        "error": {
+          "invalid_auth": "Orlen nie przyjął e-maila albo hasła.",
+          "invalid_code": "Orlen nie przyjął kodu. Sprawdź SMS i wpisz kod jeszcze raz.",
+          "code_required": "Orlen prosi o kod SMS – zaloguj się ponownie.",
+          "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
+          "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
+          "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
+          "token_rejected": "Sesja Orlen wygasła – trwa ponowne logowanie.",
+          "ebok_code": "eBOK odpowiedział błędem.",
+          "unknown": "Nieoczekiwany błąd.",
+          "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
+        }
+      }
     }
   },
   "services": {

@@ -90,19 +90,6 @@ async def test_refused_token_logs_in_silently(
     assert loaded.runtime_data.account.measurement.token_rejections == 1
 
 
-async def test_sms_needed_starts_reauthentication(
-    hass: HomeAssistant, loaded: MockConfigEntry, orlen: FakeOrlen
-) -> None:
-    orlen.expire_tokens()
-    orlen.end_sso()
-    orlen.trusted_devices.clear()
-    await loaded.runtime_data.async_refresh()
-    await hass.async_block_till_done()
-    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
-    assert [flow["context"]["source"] for flow in flows] == ["reauth"]
-    assert orlen.password_posts == 2  # one silent try, never a loop
-
-
 async def test_changed_page_is_a_repair_issue(
     hass: HomeAssistant, loaded: MockConfigEntry, orlen: FakeOrlen
 ) -> None:

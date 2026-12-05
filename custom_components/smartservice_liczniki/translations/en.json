@@ -134,6 +134,9 @@
     },
     "captcha": {
       "message": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
+    },
+    "relogin": {
+      "message": "Orlen refused the saved password - log in again."
     }
   },
   "issues": {
@@ -145,16 +148,83 @@
       "title": "Orlen asks for a captcha",
       "fix_flow": {
         "step": {
-          "confirm": {
-            "title": "Orlen asks for a captcha",
-            "description": "Orlen showed a captcha at login and the integration never bypasses it. Until then it does not log in by itself.\\n\\n1. Open ebok.myorlen.pl in a browser and log in once (with the captcha).\\n2. Click Submit - the integration asks you to log in again."
+          "haslo": {
+            "title": "Log in again",
+            "description": "Orlen showed a captcha at login, and the integration never bypasses it.\n\n1. Open ebok.myorlen.pl in a browser and log in once (with the captcha).\n2. Enter the password of {username} here. If an SMS comes, you will be asked for the code.",
+            "data": {
+              "password": "Password"
+            },
+            "data_description": {
+              "password": "The password of the ORLEN ID account."
+            }
+          },
+          "kod": {
+            "title": "SMS code",
+            "description": "Orlen sent an SMS code to the phone of the account. Enter it here.",
+            "data": {
+              "kod": "SMS code"
+            }
           }
+        },
+        "abort": {
+          "entry_gone": "This account is no longer in the integration."
+        },
+        "error": {
+          "invalid_auth": "Orlen refused the e-mail or the password.",
+          "invalid_code": "Orlen refused the code. Check the SMS and enter it again.",
+          "code_required": "Orlen asks for an SMS code – log in again.",
+          "locked": "Too many login attempts. Orlen locks logins for 5 minutes.",
+          "page_changed": "Orlen changed its login page. The integration needs an update.",
+          "cannot_connect": "No connection to Orlen. Try again in a moment.",
+          "token_rejected": "The Orlen session expired – logging in again.",
+          "ebok_code": "eBOK answered with an error.",
+          "unknown": "Unexpected error.",
+          "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
         }
       }
     },
     "locked": {
       "title": "Orlen locked the login for 5 minutes",
       "description": "After too many login attempts Orlen locks them for 5 minutes. The integration does not retry the password; it tries again by itself in 5 minutes and this message goes away after a successful download."
+    },
+    "relogin": {
+      "title": "Orlen: log in again",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Log in again",
+            "description": "Orlen refused the saved password of {username}. Enter the password. If an SMS comes, you will be asked for the code.",
+            "data": {
+              "password": "Password"
+            },
+            "data_description": {
+              "password": "The password of the ORLEN ID account."
+            }
+          },
+          "kod": {
+            "title": "SMS code",
+            "description": "Orlen sent an SMS code to the phone of the account. Enter it here.",
+            "data": {
+              "kod": "SMS code"
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "This account is no longer in the integration."
+        },
+        "error": {
+          "invalid_auth": "Orlen refused the e-mail or the password.",
+          "invalid_code": "Orlen refused the code. Check the SMS and enter it again.",
+          "code_required": "Orlen asks for an SMS code – log in again.",
+          "locked": "Too many login attempts. Orlen locks logins for 5 minutes.",
+          "page_changed": "Orlen changed its login page. The integration needs an update.",
+          "cannot_connect": "No connection to Orlen. Try again in a moment.",
+          "token_rejected": "The Orlen session expired – logging in again.",
+          "ebok_code": "eBOK answered with an error.",
+          "unknown": "Unexpected error.",
+          "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
+        }
+      }
     }
   },
   "services": {

@@ -21,7 +21,8 @@ Kreator prowadzi krok po kroku: dostawca → e-mail i hasło konta ORLEN ID → 
 - Hasło zostaje tylko w Twoim Home Assistant.
 - Integracja ma stały identyfikator urządzenia, więc Orlen pamięta je i nie prosi o SMS przy każdym logowaniu.
 - Sesja jest utrzymywana jednym lekkim zapytaniem co 45 minut; pełne pobranie odczytów i rachunków co 6 godzin.
-- Gdy Orlen poprosi o nowy kod SMS, w **Ustawienia → Naprawy** pojawi się prośba o ponowne logowanie. Błędne hasło nigdy nie jest próbowane ponownie samo (eBOK blokuje konto po kilku nieudanych logowaniach).
+- Gdy Orlen poprosi o nowy kod SMS, nie przyjmie zapisanego hasła albo pokaże captchę, w **Ustawienia → Naprawy** pojawi się naprawa: logujesz się w niej ponownie (hasło, potem kod SMS). Do tego czasu integracja sama się nie loguje, także po restarcie, a captchy nigdy nie obchodzi (eBOK blokuje konto po kilku nieudanych logowaniach).
+- Blokada po zbyt wielu próbach (5 minut) jest widoczna w **Naprawach** i znika sama.
 - Gdy Orlen zmieni stronę logowania, integracja zgłosi to w **Naprawach** zamiast cicho przestać działać.
 
 ## Instalacja

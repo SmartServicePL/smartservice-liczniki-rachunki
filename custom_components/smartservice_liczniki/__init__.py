@@ -71,13 +71,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: LicznikiConfigEntry) -> 
     if state:
         account.import_state(state)
     coordinator = OrlenCoordinator(hass, entry, account, store)
-    await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    if coordinator.stopped is not None:
+        # An open login repair (captcha, refused password): no login and no retries
+        # until the person logs in again there; the repair reloads the entry.
+        return True
+    await coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    coordinator.platforms_loaded = True
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: LicznikiConfigEntry) -> bool:
+    if not entry.runtime_data.platforms_loaded:
+        return True
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
