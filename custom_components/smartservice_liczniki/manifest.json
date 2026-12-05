@@ -3,7 +3,7 @@
   "name": "Liczniki dostawców (Smart Service)",
   "codeowners": ["@SmartServicePL"],
   "config_flow": true,
-  "dependencies": ["recorder"],
+  "dependencies": ["recorder", "repairs"],
   "documentation": "https://git.smartservice.net.pl/smartservice/smartservice-liczniki",
   "integration_type": "hub",
   "iot_class": "cloud_polling",

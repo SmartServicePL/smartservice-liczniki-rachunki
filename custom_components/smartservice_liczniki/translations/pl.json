@@ -44,7 +44,8 @@
       "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
       "token_rejected": "Sesja Orlen wygasła – trwa ponowne logowanie.",
       "ebok_code": "eBOK odpowiedział błędem.",
-      "unknown": "Nieoczekiwany błąd."
+      "unknown": "Nieoczekiwany błąd.",
+      "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
     },
     "abort": {
       "already_configured": "To konto jest już dodane.",
@@ -130,12 +131,30 @@
     },
     "confirm_on_page": {
       "message": "Orlen wymaga dodatkowego potwierdzenia w eBOK."
+    },
+    "captcha": {
+      "message": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
     }
   },
   "issues": {
     "page_changed": {
       "title": "Orlen zmienił stronę logowania",
       "description": "Integracja nie rozpoznaje nowej strony logowania Orlen, więc nie pobiera odczytów ani rachunków. Pomoże aktualizacja integracji."
+    },
+    "captcha": {
+      "title": "Orlen prosi o captchę",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Orlen prosi o captchę",
+            "description": "Orlen pokazał captchę przy logowaniu, a integracja nigdy jej nie obchodzi. Do tego czasu nie loguje się sama.\\n\\n1. Otwórz ebok.myorlen.pl w przeglądarce i zaloguj się raz (z captchą).\\n2. Kliknij Zatwierdź — integracja poprosi o ponowne logowanie."
+          }
+        }
+      }
+    },
+    "locked": {
+      "title": "Orlen zablokował logowanie na 5 minut",
+      "description": "Po zbyt wielu próbach logowania Orlen blokuje je na 5 minut. Integracja nie ponawia hasła; spróbuje sama za 5 minut, a ten komunikat zniknie po udanym pobraniu."
     }
   },
   "services": {

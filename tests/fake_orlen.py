@@ -38,6 +38,8 @@ CODE_PAGE = """<html><body><div id="kc-content">
 <input name="login" type="submit" value="Dalej"/>
 </form>{error}</div></body></html>"""
 
+CAPTCHA = '<div class="g-recaptcha" data-sitekey="test-key"></div>'
+
 UNKNOWN_PAGE = "<html><body><p>Nowy wygląd strony logowania.</p></body></html>"
 
 
@@ -101,6 +103,8 @@ class FakeOrlen:
     code_field: str = "code"
     locked: bool = False
     login_page_changed: bool = False
+    # "login": the captcha on the login page; "after": shown after the password.
+    captcha: str | None = None
     readings: list[dict[str, Any]] = field(default_factory=default_readings)
     invoices: list[dict[str, Any]] = field(default_factory=default_invoices)
     send_code: int = 0
@@ -208,7 +212,8 @@ class FakeOrlen:
             raise web.HTTPFound("/auth/oid/callback?code=c1&state=st1")
         if self.login_page_changed:
             return web.Response(text=UNKNOWN_PAGE, content_type="text/html")
-        return web.Response(text=LOGIN_PAGE.format(error=""), content_type="text/html")
+        error = CAPTCHA if self.captcha == "login" else ""
+        return web.Response(text=LOGIN_PAGE.format(error=error), content_type="text/html")
 
     async def authenticate(self, request: web.Request) -> web.Response:
         form = await request.post()
@@ -220,6 +225,8 @@ class FakeOrlen:
             return self._logged_in()
         self.password_posts += 1
         self.seen_passwords.append(str(form.get("password")))
+        if self.captcha:
+            return web.Response(text=LOGIN_PAGE.format(error=CAPTCHA), content_type="text/html")
         if form.get("username") != USERNAME or form.get("password") != PASSWORD:
             page = LOGIN_PAGE.format(error='<span id="input-error">Nieprawidłowe dane</span>')
             return web.Response(text=page, content_type="text/html")

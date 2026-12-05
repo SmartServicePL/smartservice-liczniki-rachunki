@@ -23,6 +23,7 @@ from .const import (
 from .orlen.account import OrlenAccount
 from .orlen.errors import (
     CannotConnect,
+    CaptchaRequired,
     CodeRequired,
     EbokCodeError,
     InvalidAuth,
@@ -58,6 +59,9 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         self.last_error: str | None = None
         self._force_full = True
         self._imported: dict[str, int] = {}
+        # A captcha stops every login until the person solves it (the repair "captcha"
+        # starts the reauthentication); no automatic attempt meanwhile.
+        self.stopped: str | None = None
 
     def request_full_refresh(self) -> None:
         self._force_full = True
@@ -68,6 +72,8 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         return datetime.now(UTC) - self.data.fetched_at >= FULL_REFRESH_INTERVAL
 
     async def _async_update_data(self) -> OrlenData:
+        if self.stopped is not None:
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key=self.stopped)
         try:
             if self._full_due():
                 data = await self.account.fetch_all()
@@ -79,8 +85,14 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         except (CodeRequired, InvalidAuth) as err:
             self.last_error = err.key
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key=err.key) from err
+        except CaptchaRequired as err:
+            self.last_error = err.key
+            self.stopped = err.key
+            self._raise_issue(err.key, fixable=True)
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
         except LockedOut as err:
             self.last_error = err.key
+            self._raise_issue(err.key)
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key=err.key,
@@ -96,17 +108,19 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         finally:
             await self.store.async_save(self.account.export_state())
         self.last_error = None
-        ir.async_delete_issue(self.hass, DOMAIN, issue_id(self.config_entry, PageChanged.key))
+        for key in (PageChanged.key, LockedOut.key, CaptchaRequired.key):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id(self.config_entry, key))
         return data
 
-    def _raise_issue(self, key: str) -> None:
+    def _raise_issue(self, key: str, fixable: bool = False) -> None:
         ir.async_create_issue(
             self.hass,
             DOMAIN,
             issue_id(self.config_entry, key),
-            is_fixable=False,
+            is_fixable=fixable,
             severity=ir.IssueSeverity.ERROR,
             translation_key=key,
+            data={"entry_id": self.config_entry.entry_id},
         )
 
     def _import_statistics(self, data: OrlenData) -> None:

@@ -39,6 +39,12 @@ class LockedOut(OrlenError):
     key = "locked"
 
 
+class CaptchaRequired(OrlenError):
+    """ORLEN ID shows a captcha - it is never bypassed; only a person in a browser solves it."""
+
+    key = "captcha"
+
+
 class PageChanged(OrlenError):
     """The login pages are not what this module knows - Orlen changed them."""
 

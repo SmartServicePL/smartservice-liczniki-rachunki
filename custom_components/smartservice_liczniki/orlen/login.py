@@ -24,6 +24,7 @@ from yarl import URL
 from ..const import ORLEN_API_VERSION, ORLEN_DEVICE_COOKIE, ORLEN_DEVICE_NAME
 from .errors import (
     CannotConnect,
+    CaptchaRequired,
     CodeRequired,
     InvalidAuth,
     InvalidCode,
@@ -35,6 +36,16 @@ TIMEOUT = aiohttp.ClientTimeout(total=30)
 LOCKED_CODE = 1025
 VISIBLE_TYPES = frozenset({"text", "email", "tel", "number", "password", ""})
 IGNORED_TYPES = frozenset({"hidden", "submit", "button", "checkbox", "radio", "image", "reset"})
+# The challenge widgets of the common captcha services (the visible element, not a script
+# alone). A page with one of them is a captcha: never answered, never bypassed.
+CAPTCHA_MARKERS = ("g-recaptcha", "h-captcha", "cf-turnstile", "frc-captcha")
+
+
+def has_captcha(html: str) -> bool:
+    text = html.lower()
+    return any(
+        f'class="{marker}' in text or f"class='{marker}" in text for marker in CAPTCHA_MARKERS
+    )
 
 
 @dataclass(slots=True)
@@ -204,6 +215,8 @@ class OrlenLogin:
         if self._on_ebok(url):
             return True
         form = next((f for f in parse_forms(html) if f.password_field), None)
+        if has_captcha(html):
+            raise CaptchaRequired
         if form is None or form.user_field is None:
             raise PageChanged("no login form")
         assert form.password_field is not None
@@ -226,6 +239,8 @@ class OrlenLogin:
     def _after(self, url: URL, html: str, refused: type[Exception]) -> bool:
         if self._on_ebok(url):
             return True
+        if has_captcha(html):
+            raise CaptchaRequired
         forms = parse_forms(html)
         if any(f.password_field and f.user_field for f in forms):
             raise refused()

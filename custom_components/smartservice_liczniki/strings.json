@@ -44,7 +44,8 @@
       "cannot_connect": "No connection to Orlen. Try again in a moment.",
       "token_rejected": "The Orlen session expired – logging in again.",
       "ebok_code": "eBOK answered with an error.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
     },
     "abort": {
       "already_configured": "This account is already added.",
@@ -130,12 +131,30 @@
     },
     "confirm_on_page": {
       "message": "Orlen needs an extra confirmation in eBOK."
+    },
+    "captcha": {
+      "message": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
     }
   },
   "issues": {
     "page_changed": {
       "title": "Orlen changed its login page",
       "description": "The integration does not recognise the new Orlen login page, so it downloads no readings or bills. An update of the integration will help."
+    },
+    "captcha": {
+      "title": "Orlen asks for a captcha",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Orlen asks for a captcha",
+            "description": "Orlen showed a captcha at login and the integration never bypasses it. Until then it does not log in by itself.\\n\\n1. Open ebok.myorlen.pl in a browser and log in once (with the captcha).\\n2. Click Submit - the integration asks you to log in again."
+          }
+        }
+      }
+    },
+    "locked": {
+      "title": "Orlen locked the login for 5 minutes",
+      "description": "After too many login attempts Orlen locks them for 5 minutes. The integration does not retry the password; it tries again by itself in 5 minutes and this message goes away after a successful download."
     }
   },
   "services": {

@@ -65,6 +65,17 @@ async def test_lockout_and_changed_page(hass: HomeAssistant, orlen: FakeOrlen) -
     assert result["errors"] == {"base": "page_changed"}
 
 
+async def test_captcha_is_named_in_the_wizard(hass: HomeAssistant, orlen: FakeOrlen) -> None:
+    for where in ("login", "after"):
+        orlen.captcha = where
+        result = await start(hass)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+        assert result.get("errors") == {"base": "captcha"}, (where, result)
+        hass.config_entries.flow.async_abort(result["flow_id"])
+    # On the login page the password is never even sent.
+    assert orlen.password_posts == 1
+
+
 async def test_same_account_twice(
     hass: HomeAssistant, orlen: FakeOrlen, loaded: MockConfigEntry
 ) -> None:
