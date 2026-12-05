@@ -85,7 +85,7 @@ async def test_ended_session_is_the_login_repair_and_nothing_else(
     client = await repairs_client(hass, hass_client)
     result = await fix(client, {"handler": DOMAIN, "issue_id": issue.issue_id})
     assert result["step_id"] == "haslo"
-    assert result["description_placeholders"] == {"username": USERNAME}
+    assert result["description_placeholders"] == {"username": USERNAME, "przyczyna": ""}
     result = await fix(client, {"password": "zle"}, result["flow_id"])
     assert result["errors"] == {"base": "invalid_auth"}
     orlen.captcha = "after"

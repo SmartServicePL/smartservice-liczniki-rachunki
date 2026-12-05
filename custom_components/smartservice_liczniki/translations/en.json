@@ -193,7 +193,7 @@
         "step": {
           "haslo": {
             "title": "Log in again",
-            "description": "Orlen ended the session of {username}. A new login always needs an SMS code: enter the password, then the code from the SMS.",
+            "description": "{przyczyna}Orlen ended the session of {username}. A new login always needs an SMS code: enter the password, then the code from the SMS.",
             "data": {
               "password": "Password"
             },

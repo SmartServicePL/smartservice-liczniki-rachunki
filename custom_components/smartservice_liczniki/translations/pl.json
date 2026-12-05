@@ -193,7 +193,7 @@
         "step": {
           "haslo": {
             "title": "Zaloguj się ponownie",
-            "description": "Orlen zakończył sesję konta {username}. Nowe logowanie zawsze wymaga kodu SMS: wpisz hasło, potem kod z SMS-a.",
+            "description": "{przyczyna}Orlen zakończył sesję konta {username}. Nowe logowanie zawsze wymaga kodu SMS: wpisz hasło, potem kod z SMS-a.",
             "data": {
               "password": "Hasło"
             },

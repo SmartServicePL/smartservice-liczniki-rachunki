@@ -186,6 +186,7 @@ async def test_network_break_of_2_hours_ends_in_the_login_repair(
     assert not await break_of(hass, started, orlen, freezer, 120)
     issue = relogin_issue(hass, started)
     assert issue is not None and issue.is_fixable  # the reason and „Zaloguj ponownie”
+    assert issue.translation_placeholders["przyczyna"].startswith("The internet or Orlen")
     assert orlen.init_logins == 1 and orlen.password_posts == 1, "no login of ours"
     calls = orlen.api_calls
     for _ in range(3):
@@ -207,7 +208,8 @@ async def test_token_expiry_is_the_login_repair_at_once(
 ) -> None:
     orlen.expire_tokens()
     await tick(hass, freezer, started.runtime_data)
-    assert relogin_issue(hass, started) is not None
+    issue = relogin_issue(hass, started)
+    assert issue is not None and issue.translation_placeholders["przyczyna"] == ""
     assert started.runtime_data.stopped == "relogin"
     assert orlen.init_logins == 1
 
@@ -247,7 +249,9 @@ async def test_restart_after_a_long_stop_names_the_login(
     freezer.tick(timedelta(hours=2))
     assert await hass.config_entries.async_setup(started.entry_id)
     await hass.async_block_till_done()
-    assert relogin_issue(hass, started) is not None
+    issue = relogin_issue(hass, started)
+    assert issue is not None
+    assert issue.translation_placeholders["przyczyna"].startswith("Home Assistant was off")
     assert orlen.init_logins == 1
     # The last data stay, marked as not current.
     assert hass.states.get("sensor.gazomierz_0001_meter_reading").state == "unavailable"
@@ -263,3 +267,14 @@ async def test_state_written_when_home_assistant_stops(
     saved = hass_storage[key]["data"]
     assert saved["token"] and saved["data"]["meters"]
     assert "haslo" not in str(saved)
+
+
+async def test_polish_cause_in_the_repair_text(
+    hass: HomeAssistant, started: MockConfigEntry, orlen: FakeOrlen, freezer: FrozenDateTimeFactory
+) -> None:
+    hass.config.language = "pl"
+    assert not await break_of(hass, started, orlen, freezer, 120)
+    issue = relogin_issue(hass, started)
+    assert issue.translation_placeholders["przyczyna"] == (
+        "Internet albo Orlen nie odpowiadał dłużej niż godzinę – "
+    )

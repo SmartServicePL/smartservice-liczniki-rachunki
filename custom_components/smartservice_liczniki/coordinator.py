@@ -47,6 +47,19 @@ LOGGER = logging.getLogger(__name__)
 # The repairs whose way out is a new login (repairs.LoginRepairFlow).
 RELOGIN = "relogin"
 LOGIN_ISSUES = (CaptchaRequired.key, RELOGIN)
+# Why the session ended, when it is known: said before the general sentence of the
+# repair ({przyczyna}). The token lives about an hour after the last answered call.
+CAUSES: dict[str, dict[str, str]] = {
+    "ha": {
+        "pl": "Home Assistant nie działał dłużej niż godzinę – ",
+        "en": "Home Assistant was off for more than an hour - ",
+    },
+    "siec": {
+        "pl": "Internet albo Orlen nie odpowiadał dłużej niż godzinę – ",
+        "en": "The internet or Orlen did not answer for more than an hour - ",
+    },
+}
+SESSION_GAP = timedelta(minutes=55)
 
 
 def issue_id(entry: ConfigEntry, key: str) -> str:
@@ -90,6 +103,7 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         self._retry_at: datetime | None = None
         self._saved_at: datetime | None = None
         self.platforms_loaded = False
+        self.cause: str | None = None
         # The open login repair is the memory, also after a restart: nothing calls
         # Orlen until the person logs in again there.
         registry = ir.async_get(hass)
@@ -217,7 +231,10 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
 
         self.last_error = TokenRejected.key
         self.stopped = RELOGIN
-        self._raise_issue(RELOGIN, fixable=True)
+        self.cause = self._cause()
+        language = "pl" if str(self.hass.config.language).startswith("pl") else "en"
+        text = CAUSES[self.cause][language] if self.cause else ""
+        self._raise_issue(RELOGIN, fixable=True, przyczyna=text)
         await self.async_save_state(self.data)
 
     # -- kept between restarts ----------------------------------------------------
@@ -236,7 +253,22 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
         # Written when Home Assistant stops, if nothing writes it sooner.
         self.store.async_delay_save(lambda: self._stored(self.data), STORE_EVERY.total_seconds())
 
-    def _raise_issue(self, key: str, fixable: bool = False) -> None:
+    def _cause(self) -> str | None:
+        """Calls that failed before the refusal: the network; no call answered for an
+        hour without failures: Home Assistant was off; otherwise not known."""
+
+        if self.failures > 0:
+            return "siec"
+        last = self.account.measurement.last_answer
+        try:
+            answered = datetime.fromisoformat(last) if last else None
+        except ValueError:
+            answered = None
+        if answered is not None and _now() - answered >= SESSION_GAP:
+            return "ha"
+        return None
+
+    def _raise_issue(self, key: str, fixable: bool = False, **placeholders: str) -> None:
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -244,7 +276,10 @@ class OrlenCoordinator(DataUpdateCoordinator[OrlenData]):
             is_fixable=fixable,
             severity=ir.IssueSeverity.ERROR,
             translation_key=key,
-            translation_placeholders={"username": self.config_entry.data[CONF_USERNAME]},
+            translation_placeholders={
+                "username": self.config_entry.data[CONF_USERNAME],
+                **placeholders,
+            },
             data={"entry_id": self.config_entry.entry_id},
         )
 

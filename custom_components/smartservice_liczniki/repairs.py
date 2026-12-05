@@ -27,9 +27,11 @@ LOGIN_KEYS = (CaptchaRequired.key, "relogin")
 class LoginRepairFlow(RepairsFlow):
     """Password, then the SMS code when Orlen asks; then the entry runs again."""
 
-    def __init__(self, entry_id: str | None) -> None:
+    def __init__(self, entry_id: str | None, cause: str = "") -> None:
         super().__init__()
         self._entry_id = entry_id
+        # Why the session ended, when the issue knows it (coordinator.CAUSES).
+        self._cause = cause
         self._password = ""
         self._login: OrlenLogin | None = None
         self._session: Any = None
@@ -70,7 +72,10 @@ class LoginRepairFlow(RepairsFlow):
             step_id="haslo",
             data_schema=PASSWORD_SCHEMA,
             errors=errors,
-            description_placeholders={"username": entry.data[CONF_USERNAME]},
+            description_placeholders={
+                "username": entry.data[CONF_USERNAME],
+                "przyczyna": self._cause,
+            },
         )
 
     async def async_step_kod(self, user_input: dict[str, Any] | None = None) -> FlowResult:
@@ -133,4 +138,10 @@ async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
     entry_id = data.get("entry_id") if data else None
-    return LoginRepairFlow(entry_id if isinstance(entry_id, str) else None)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    placeholders = (issue.translation_placeholders if issue else None) or {}
+    cause = placeholders.get("przyczyna")
+    return LoginRepairFlow(
+        entry_id if isinstance(entry_id, str) else None,
+        cause if isinstance(cause, str) else "",
+    )
