@@ -396,7 +396,18 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         return self.async_show_menu(
-            step_id="mojlicznik", menu_options=["mojlicznik_login", "pomin_mojlicznik"]
+            step_id="mojlicznik",
+            menu_options=["mojlicznik_login", "mojlicznik_bez_konta", "pomin_mojlicznik"],
+        )
+
+    async def async_step_mojlicznik_bez_konta(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """No Mój Licznik account yet: how to create one, then log in or skip."""
+
+        return self.async_show_menu(
+            step_id="mojlicznik_bez_konta",
+            menu_options=["mojlicznik_login", "pomin_mojlicznik"],
         )
 
     async def async_step_pomin_mojlicznik(

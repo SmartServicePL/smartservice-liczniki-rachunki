@@ -88,7 +88,16 @@
         "description": "Step 3 of 3 – electricity hour by hour from Mój Licznik (ENERGA-OPERATOR). Mój Licznik always has its own login.",
         "menu_options": {
           "mojlicznik_login": "Log in with the Mój Licznik account",
+          "mojlicznik_bez_konta": "No Mój Licznik account – how to create one?",
           "pomin_mojlicznik": "Skip – no Mój Licznik"
+        }
+      },
+      "mojlicznik_bez_konta": {
+        "title": "How to create a Mój Licznik account",
+        "description": "Mój Licznik works only with a remotely read Energa-Operator meter.\n\n1. Open mojlicznik.energa-operator.pl and choose „Rejestracja konta”.\n2. Enter the PPE number from your electricity bill (18 characters, starting with 5902438), the meter number (8 digits) and your PESEL.\n3. Enter an e-mail address and a password (at least 8 characters), then click the link in the message from Energa-Operator.\n4. Come back here and log in with the new account.\n\nIf Energa says the meter is not read remotely yet, skip this step.",
+        "menu_options": {
+          "mojlicznik_login": "I have an account – log in",
+          "pomin_mojlicznik": "Skip – I will add it later"
         }
       },
       "mojlicznik_login": {

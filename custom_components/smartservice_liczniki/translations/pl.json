@@ -88,7 +88,16 @@
         "description": "Krok 3 z 3 – zużycie prądu godzina po godzinie z Mój Licznik (ENERGA-OPERATOR). Mój Licznik ma zawsze osobne logowanie.",
         "menu_options": {
           "mojlicznik_login": "Zaloguj się kontem Mój Licznik",
+          "mojlicznik_bez_konta": "Nie mam konta Mój Licznik – jak je założyć?",
           "pomin_mojlicznik": "Pomiń – nie mam Mój Licznik"
+        }
+      },
+      "mojlicznik_bez_konta": {
+        "title": "Jak założyć konto Mój Licznik",
+        "description": "Mój Licznik działa tylko z licznikiem zdalnego odczytu Energa-Operator.\n\n1. Otwórz mojlicznik.energa-operator.pl i wybierz „Rejestracja konta”.\n2. Wpisz z faktury za prąd numer PPE (18 znaków, zaczyna się od 5902438) i numer licznika (8 cyfr), a także swój PESEL.\n3. Podaj adres e-mail i hasło (co najmniej 8 znaków), potem kliknij link w wiadomości od Energa-Operator.\n4. Wróć tutaj i zaloguj się nowym kontem.\n\nJeśli Energa napisze, że licznik nie jest jeszcze odczytywany zdalnie, pomiń ten krok.",
+        "menu_options": {
+          "mojlicznik_login": "Mam już konto – zaloguj się",
+          "pomin_mojlicznik": "Pomiń – dodam później"
         }
       },
       "mojlicznik_login": {

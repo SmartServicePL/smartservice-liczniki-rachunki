@@ -131,6 +131,39 @@ async def test_no_energa24_is_skipped(
     assert energa24.password_posts == 0
 
 
+async def test_no_mojlicznik_account_shows_how_to_create_one(
+    hass: HomeAssistant, orlen: FakeOrlen, energa24: FakeEnerga24
+) -> None:
+    energa24.orlen_linked = False
+    result = await after_gas(hass)
+    result = await step(hass, result, "pomin_energa24")
+    assert result["menu_options"] == [
+        "mojlicznik_login", "mojlicznik_bez_konta", "pomin_mojlicznik"
+    ]
+    result = await step(hass, result, "mojlicznik_bez_konta")
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "mojlicznik_bez_konta"
+    assert result["menu_options"] == ["mojlicznik_login", "pomin_mojlicznik"]
+    # "Pomiń - dodam później": the wizard ends with the gas only.
+    result = await step(hass, result, "pomin_mojlicznik")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert set(entries(hass)) == {"orlen"}
+
+
+async def test_after_the_instruction_the_usual_mojlicznik_login(
+    hass: HomeAssistant, orlen: FakeOrlen, energa24: FakeEnerga24
+) -> None:
+    energa24.orlen_linked = False
+    result = await after_gas(hass)
+    result = await step(hass, result, "pomin_energa24")
+    result = await step(hass, result, "mojlicznik_bez_konta")
+    result = await step(hass, result, "mojlicznik_login")
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "mojlicznik_login"
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+
 async def test_orlen_id_login_for_energa24_with_sms(
     hass: HomeAssistant, orlen: FakeOrlen, energa24: FakeEnerga24
 ) -> None:
