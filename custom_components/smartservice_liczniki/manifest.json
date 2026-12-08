@@ -4,10 +4,10 @@
   "codeowners": ["@SmartServicePL"],
   "config_flow": true,
   "dependencies": ["recorder", "repairs"],
-  "documentation": "https://github.com/SmartServicePL/smartservice-liczniki",
+  "documentation": "https://github.com/SmartServicePL/smartservice-liczniki-rachunki",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/SmartServicePL/smartservice-liczniki/issues",
+  "issue_tracker": "https://github.com/SmartServicePL/smartservice-liczniki-rachunki/issues",
   "requirements": [],
   "version": "1.0.1"
 }
