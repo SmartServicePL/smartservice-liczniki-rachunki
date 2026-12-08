@@ -1,6 +1,6 @@
 {
   "domain": "smartservice_liczniki",
-  "name": "Liczniki dostawców (Smart Service)",
+  "name": "Liczniki dostawców (Orlen/Energa)",
   "codeowners": ["@SmartServicePL"],
   "config_flow": true,
   "dependencies": ["recorder", "repairs"],
@@ -9,5 +9,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/SmartServicePL/smartservice-liczniki-rachunki/issues",
   "requirements": [],
-  "version": "1.0.2"
+  "version": "1.0.3"
 }

@@ -1,4 +1,4 @@
-"""Liczniki dostawców (Smart Service): readings and bills of the energy suppliers."""
+"""Liczniki dostawców (Orlen/Energa): readings and bills of the energy suppliers."""
 
 from __future__ import annotations
 

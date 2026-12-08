@@ -1,5 +1,5 @@
 {
-  "name": "Liczniki dostawców (Smart Service)",
+  "name": "Liczniki dostawców (Orlen/Energa)",
   "content_in_root": false,
   "render_readme": true,
   "homeassistant": "2026.7.0"

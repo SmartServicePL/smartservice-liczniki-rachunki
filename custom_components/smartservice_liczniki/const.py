@@ -1,4 +1,4 @@
-"""Constants of Liczniki dostawców (Smart Service)."""
+"""Constants of Liczniki dostawców (Orlen/Energa)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Final
 from zoneinfo import ZoneInfo
 
 DOMAIN: Final = "smartservice_liczniki"
-NAME: Final = "Liczniki dostawców (Smart Service)"
+NAME: Final = "Liczniki dostawców (Orlen/Energa)"
 TIME_ZONE: Final = "Europe/Warsaw"
 ZONE: Final = ZoneInfo(TIME_ZONE)
 

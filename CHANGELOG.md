@@ -1,5 +1,11 @@
 # Lista zmian
 
+## 1.0.3
+
+- Nowa nazwa integracji: „Liczniki dostawców (Orlen/Energa)”.
+
+(EN) New name of the integration: "Liczniki dostawców (Orlen/Energa)".
+
 ## 1.0.2
 
 - Logo Smart Service w integracji (ikona w Home Assistant i w HACS).
