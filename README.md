@@ -2,7 +2,7 @@
 
 Odczyty liczników i rachunki dostawców energii w Home Assistant.
 
-Wersja 1.0.1. Jedna integracja, jeden kreator, każdego dostawcę można pominąć:
+Wersja 1.0.2. Jedna integracja, jeden kreator, każdego dostawcę można pominąć:
 
 - **Orlen – Gaz** (eBOK myORLEN): odczyty gazomierza i rachunki za gaz;
 - **Energa24** (ENERGA-OBRÓT): rachunki za prąd;

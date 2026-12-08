@@ -49,7 +49,17 @@ def statistics_only_where_checked(
 
 
 @pytest.fixture
-async def orlen(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[FakeOrlen]:
+def local_sockets(socket_enabled: Any) -> None:
+    """The simulated services listen on 127.0.0.1: sockets are allowed for them. Connections
+    still go only to 127.0.0.1 (the test plugin keeps its allowed hosts), never outside."""
+
+    return
+
+
+@pytest.fixture
+async def orlen(
+    local_sockets: None, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[FakeOrlen]:
     fake = FakeOrlen()
     server = TestServer(fake.app(), host="127.0.0.1")
     await server.start_server()
@@ -75,7 +85,9 @@ async def energa24(
 
 
 @pytest.fixture
-async def mojlicznik(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[FakeMojLicznik]:
+async def mojlicznik(
+    local_sockets: None, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[FakeMojLicznik]:
     fake = FakeMojLicznik()
     server = TestServer(fake.app(), host="127.0.0.1")
     await server.start_server()

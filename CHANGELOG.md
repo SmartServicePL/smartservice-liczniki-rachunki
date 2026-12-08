@@ -1,5 +1,13 @@
 # Lista zmian
 
+## 1.0.2
+
+- Logo Smart Service w integracji (ikona w Home Assistant i w HACS).
+- Testy: symulowane serwisy Orlen, Energa24 i Mój Licznik działają tylko na 127.0.0.1, bez połączeń na zewnątrz.
+- Adres repozytorium: smartservice-liczniki-rachunki; opis po polsku i angielsku.
+
+(EN) Smart Service logo in the integration (icon in Home Assistant and HACS); tests: the simulated Orlen, Energa24 and Mój Licznik services listen only on 127.0.0.1; repository address smartservice-liczniki-rachunki; description in Polish and English.
+
 ## 1.0.1
 
 - Mój Licznik: wybór „Nie mam konta Mój Licznik – jak je założyć?” pokazuje krótką instrukcję założenia konta, a potem logowanie albo pominięcie kroku.
