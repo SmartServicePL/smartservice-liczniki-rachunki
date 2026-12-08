@@ -1,46 +1,59 @@
 # Liczniki dostawców (Smart Service)
 
-Meter readings and bills of energy suppliers in Home Assistant.
+Odczyty liczników i rachunki dostawców energii w Home Assistant.
 
-Version 1.0.0. One integration, one wizard, every supplier can be skipped:
+Wersja 1.0.1. Jedna integracja, jeden kreator, każdego dostawcę można pominąć:
 
-- **Orlen – Gas** (eBOK myORLEN): gas meter readings and gas bills;
-- **Energa24** (ENERGA-OBRÓT): electricity bills;
-- **Mój Licznik** (ENERGA-OPERATOR): electricity hour by hour, taken from and given to the grid.
+- **Orlen – Gaz** (eBOK myORLEN): odczyty gazomierza i rachunki za gaz;
+- **Energa24** (ENERGA-OBRÓT): rachunki za prąd;
+- **Mój Licznik** (ENERGA-OPERATOR): zużycie prądu godzina po godzinie, pobór i oddanie do sieci.
 
-Polish description: [README_PL.md](README_PL.md).
+English description: [README.en.md](README.en.md).
 
-## Features
+## Co daje
 
-- **All gas meter readings** from eBOK (the whole history, page after page) and **all bills**.
-- **Energy dashboard with correct dates**: the gas of each period between two readings is spread evenly over the hours of that period (statistics `smartservice_liczniki:gaz_…`); the cost of settlement bills over their periods (`smartservice_liczniki:gaz_koszt_…`). Every full download writes the history again, so corrections of the supplier land in place.
-- **Small entities**: meter reading, reading date, amount to pay, payment deadline, last bill, kWh/m³ conversion factor.
-- **Bills calendar**: the payment deadline of every bill with its amount and state.
-- **Action `smartservice_liczniki.historia`**: returns all readings and bills.
-- **Action `smartservice_liczniki.wyslij_odczyt`**: sends a gas meter reading; a reading lower than the last one or more than 500 m³ above it needs the confirmation flag; refusals of Orlen have their own messages.
-- **Diagnostics without personal data**: counts, date ranges and the session measurement.
+- **Wszystkie odczyty gazomierza** z eBOK (cała historia, strona po stronie) i **wszystkie rachunki**.
+- **Panel Energia z poprawnymi datami**: gaz z każdego okresu między odczytami rozłożony równo na godziny tego okresu (statystyki `smartservice_liczniki:gaz_…`), koszt z rachunków rozliczeniowych na ich okres (`smartservice_liczniki:gaz_koszt_…`). Każde pełne pobranie zapisuje historię od nowa, więc korekty dostawcy trafiają na swoje miejsce.
+- **Małe encje**: stan licznika, data odczytu, do zapłaty, termin płatności, ostatni rachunek, współczynnik konwersji kWh/m³.
+- **Kalendarz rachunków**: termin płatności każdego rachunku z kwotą i stanem („do zapłaty” / „opłacona”).
+- **Akcja `smartservice_liczniki.historia`**: zwraca wszystkie odczyty i rachunki (do kart i automatyzacji).
+- **Akcja `smartservice_liczniki.wyslij_odczyt`**: wysyła odczyt gazomierza; odczyt niższy od ostatniego albo wyższy o ponad 500 m³ wymaga zaznaczenia „Potwierdzam”; odmowy Orlen mają własne komunikaty.
+- **Diagnostyka bez danych osobowych**: liczby odczytów i rachunków, zakresy dat i pomiar sesji (jak długo żyje token).
 
-## Energa24 and Mój Licznik
+## Energa24 i Mój Licznik
 
-- **Energa24**: the amount to pay, the last bill (amount, issue date, state) and a calendar of electricity bills for every billing account.
-- **Mój Licznik**: the meter reading (from the grid, and to the grid for a home that gives energy back), yesterday's energy both ways, the days of the last two months in the `dni` attribute, and hourly statistics for the Energy dashboard (`smartservice_liczniki:prad_pobor_…`, `smartservice_liczniki:prad_oddanie_…`). Data come for finished days; the last days are read again because Energa corrects them. The first download takes the last week, every next one adds older days in small packs (back to about 13 months), at most one call a second.
-- **Energa24 login**: after the Orlen login the wizard checks by itself whether the Energa24 account is linked with the same ORLEN ID. Linked: no second login. Not linked: it says why and asks for a separate login (Energa24 account or ORLEN ID). The page of linking accounts is never filled in.
-- **Mój Licznik login**: always its own. The password goes only in the body of a request, never in an address. When the Mój Licznik application does not take the login, the portal's form is used.
-- **Sessions**: kept every 5 minutes as for the gas (Energa24: a token refresh; Mój Licznik: a session check, no data). An Energa24 account with its own password and Mój Licznik have no SMS code, so a session that ended is opened again with the saved password, at most once an hour. Energa24 with ORLEN ID comes back through the ORLEN ID session, without a password or SMS. When that fails, a repair "Log in again" appears at once with the reason. A service break, a missing meter and changed pages are shown in **Repairs** by name.
+- **Energa24**: kwota do zapłaty, ostatni rachunek (kwota, data wystawienia, stan „do zapłaty” / „opłacona”) i kalendarz rachunków za prąd dla każdego konta rozliczeniowego.
+- **Mój Licznik**: stan licznika (pobór, a przy instalacji oddającej prąd także oddanie), pobór i oddanie z wczoraj, dni z ostatnich dwóch miesięcy w atrybucie `dni` oraz statystyki godzinowe dla panelu Energia (`smartservice_liczniki:prad_pobor_…`, `smartservice_liczniki:prad_oddanie_…`). Dane przychodzą za zakończone doby; ostatnie dni są czytane ponownie, bo Energa je poprawia. Pierwsze pobranie bierze ostatni tydzień, każde kolejne dokłada starsze dni małymi paczkami (do ok. 13 miesięcy wstecz), najwyżej jedno zapytanie na sekundę.
+- **Logowanie Energa24**: po zalogowaniu do Orlen kreator sam sprawdza, czy konto Energa24 jest połączone z tym samym ORLEN ID. Jeśli tak, nie pyta drugi raz. Jeśli nie, mówi dlaczego i prosi o osobne logowanie (kontem Energa24 albo ORLEN ID). Strony łączenia kont integracja nigdy nie wypełnia.
+- **Logowanie Mój Licznik**: zawsze osobne. Hasło idzie tylko w treści zapytania, nigdy w adresie. Gdy aplikacja Mój Licznik nie przyjmie logowania, integracja używa formularza portalu. Nie masz konta? Wybór „Nie mam konta Mój Licznik – jak je założyć?” pokazuje krótką instrukcję założenia konta, a potem logowanie albo pominięcie kroku.
+- **Sesje**: podtrzymanie co 5 minut jak przy gazie (Energa24: odnowienie tokenu; Mój Licznik: sprawdzenie sesji, bez danych). Konto Energa24 z własnym hasłem i Mój Licznik nie mają kodu SMS, więc zakończoną sesję integracja otwiera ponownie zapisanym hasłem, najwyżej raz na godzinę. Energa24 przez ORLEN ID wraca przez sesję ORLEN ID, bez hasła i bez SMS-a. Gdy to się nie uda, od razu pojawia się naprawa „Zaloguj się ponownie” z powodem (np. „Mój Licznik nie przyjął zapisanego hasła”). Przerwa serwisowa, brak licznika i zmiana stron są widoczne w **Naprawach** z nazwą przyczyny.
 
-## Login to Orlen
+## Logowanie do Orlen
 
-The wizard: Orlen – Gas (e-mail and password of the ORLEN ID account, the SMS code when Orlen sends one) → Energa24 → Mój Licznik. The password stays only in your Home Assistant. A fixed device id lets Orlen remember the device. A new login to Orlen always needs an SMS code, so the integration never logs in by itself: one light call every 5 minutes keeps the session (no data, 12 small calls an hour); after 3 failed calls in a row the pause grows to 30 minutes, but the next try always comes before the token expires. A restart or an update keeps the session: the token, the cookies and the data are saved when Home Assistant stops and the session is renewed right after the start. The full download runs once a day, at a minute between 1:00 and 5:00 fixed for each home, and right after the wizard and a new login; a failed download is tried again after an hour, at most 3 times that day. When the session ends anyway (a long internet break), a repair "Log in again" appears at once (in Smart Service HA → Integracje and in **Settings → Repairs**): you log in again right there (password, then the SMS code); until then the integration does not log in by itself, also after a restart, and a captcha is never bypassed. A lockout after too many attempts (5 minutes) is shown in **Repairs** and goes away by itself. A changed login page is reported in **Repairs** too.
+Kreator prowadzi krok po kroku: Orlen – Gaz (e-mail i hasło konta ORLEN ID, kod SMS, jeśli Orlen go wyśle) → Energa24 → Mój Licznik.
 
-## Installation
+- Hasło zostaje tylko w Twoim Home Assistant.
+- Integracja ma stały identyfikator urządzenia, więc Orlen pamięta je i nie prosi o SMS przy każdym logowaniu.
+- Nowe logowanie do Orlen zawsze wymaga kodu SMS, dlatego integracja nigdy nie loguje się sama. Sesję podtrzymuje jedno lekkie zapytanie co 5 minut (bez pobierania danych, 12 małych zapytań na godzinę). Po 3 kolejnych błędach przerwa rośnie do 30 minut, ale następna próba zawsze przychodzi przed wygaśnięciem tokenu.
+- Restart Home Assistant i aktualizacja nie zrywają sesji: token, ciasteczka i dane są zapisywane przy zatrzymaniu, a po starcie sesja jest odnawiana od razu.
+- Pełne pobranie odczytów i rachunków raz na dobę, o stałej dla domu minucie między 1:00 a 5:00, oraz zaraz po kreatorze i po ponownym zalogowaniu. Nieudane pobranie jest ponawiane po godzinie, najwyżej 3 razy tej doby.
+- Gdy sesja jednak wygaśnie (np. długa przerwa internetu), od razu pojawia się naprawa „Zaloguj się ponownie” (w Smart Service HA → Integracje i w **Ustawienia → Naprawy**): logujesz się w niej ponownie (hasło, potem kod SMS). Do tego czasu integracja sama się nie loguje, także po restarcie, a captchy nigdy nie obchodzi (eBOK blokuje konto po kilku nieudanych logowaniach).
+- Blokada po zbyt wielu próbach (5 minut) jest widoczna w **Naprawach** i znika sama.
+- Gdy Orlen zmieni stronę logowania, integracja zgłosi to w **Naprawach** zamiast cicho przestać działać.
 
-1. Smart Service HA → **Integracje Smart Service** → "Liczniki dostawców" → **Install**.
-2. Go through the wizard: Orlen – Gas, Energa24, Mój Licznik (every step can be skipped).
-3. **Energy dashboard → Gas → Add gas source**: choose the "Gaz Orlen …" statistic and remove any other gas sensor there, so the gas is not counted twice.
-4. **Energy dashboard → Electricity grid**: grid consumption "Prąd … – pobór z sieci", return to grid "Prąd … – oddanie do sieci". Remove any other source of the same data.
+## Instalacja
 
-Requires Home Assistant 2026.7 or newer.
+1. Smart Service HA → **Integracje Smart Service** → „Liczniki dostawców” → **Zainstaluj**.
+2. Przejdź kreator: Orlen – Gaz, Energa24, Mój Licznik (każdy krok można pominąć).
+3. **Panel Energia → Gaz → Dodaj źródło gazu**: wybierz statystykę „Gaz Orlen …”. Jeśli wcześniej był tam inny sensor gazu, usuń go z panelu, żeby gaz nie liczył się dwa razy.
+4. **Panel Energia → Sieć elektryczna**: pobór z sieci „Prąd … – pobór z sieci”, oddanie do sieci „Prąd … – oddanie do sieci”. Inne źródło tych samych danych usuń z panelu.
 
-## License
+Wymaga Home Assistant 2026.7 lub nowszego.
 
-MIT – see [LICENSE](LICENSE).
+## Lista zmian
+
+Zobacz [CHANGELOG.md](CHANGELOG.md).
+
+## Licencja
+
+MIT – zobacz [LICENSE](LICENSE).
