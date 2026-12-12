@@ -47,6 +47,10 @@ class OrlenDriver:
     async def code(self, code: str) -> bool:
         return await self.login.submit_code(code)
 
+    @property
+    def waiting_code(self) -> bool:
+        return self.login.waiting_code
+
     async def finish(self) -> dict[str, Any]:
         info = await self.login.fetch_token()
         account = OrlenAccount(
@@ -84,6 +88,10 @@ class Energa24Driver:
     async def code(self, code: str) -> bool:
         return await self.login.submit_code(code)
 
+    @property
+    def waiting_code(self) -> bool:
+        return self.login.waiting_code
+
     async def finish(self) -> dict[str, Any]:
         account = Energa24Account(
             self.session, const.ENERGA24_URL, self.username, self.password, self.orlen_id
@@ -114,6 +122,8 @@ class MeterDriver:
 
     async def code(self, code: str) -> bool:  # pragma: no cover - Mój Licznik has no code
         return True
+
+    waiting_code = False
 
     async def finish(self) -> dict[str, Any]:
         assert self._account is not None

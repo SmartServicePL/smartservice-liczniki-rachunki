@@ -123,6 +123,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             done = await driver.start(password)
         except SupplierError as err:
+            LOGGER.warning("Login: password step refused - %s (%s)", err.key, err)
             errors["base"] = err.key
             return False
         except Exception:
@@ -137,6 +138,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             done = await driver.code(code)
         except SupplierError as err:
+            LOGGER.warning("Login: code step refused - %s (%s)", err.key, err)
             errors["base"] = err.key
             return False
         except Exception:
@@ -153,6 +155,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             state = await driver.finish()
         except SupplierError as err:
+            LOGGER.warning("Login: session after the login refused - %s (%s)", err.key, err)
             errors["base"] = err.key
             return False
         self._chosen.append(
@@ -207,6 +210,11 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
             result = await self._orlen_done(errors)
             if result is not None:
                 return result
+        # No code form waits any more: back to the password, with why.
+        if errors and (self._orlen is None or not self._orlen.waiting_code):
+            if self.source == "reauth":
+                return self._reauth_form(errors)
+            return self._orlen_form(errors)
         return self.async_show_form(step_id="kod", data_schema=CODE_SCHEMA, errors=errors)
 
     async def _orlen_done(self, errors: dict[str, str]) -> ConfigFlowResult | None:
@@ -221,6 +229,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
             try:
                 state = await self._orlen.finish()
             except SupplierError as err:
+                LOGGER.warning("Login: session after the login refused - %s (%s)", err.key, err)
                 errors["base"] = err.key
                 return None
             self._pending(unique_id(PROVIDER_ORLEN, self._username), state)
@@ -343,6 +352,11 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
                         return done
                 elif result is not False:
                     return result
+        return self._energa_form(step_id, username, errors)
+
+    def _energa_form(
+        self, step_id: str, username: str, errors: dict[str, str]
+    ) -> ConfigFlowResult:
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
@@ -374,6 +388,10 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
             done = await self._energa_done(errors)
             if done is not None:
                 return done
+        # No code form waits any more: back to the password, with why.
+        if errors and self._energa is not None and not self._energa.waiting_code:
+            step = "energa24_oid" if self._energa.orlen_id else "energa24_konto"
+            return self._energa_form(step, self._energa.username, errors)
         return self.async_show_form(
             step_id="energa24_kod", data_schema=CODE_SCHEMA, errors=errors
         )
@@ -504,6 +522,9 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
                     return done
             elif result is not False:
                 return result
+        return self._reauth_form(errors)
+
+    def _reauth_form(self, errors: dict[str, str]) -> ConfigFlowResult:
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=PASSWORD_SCHEMA,

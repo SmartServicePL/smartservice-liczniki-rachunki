@@ -125,3 +125,93 @@ async def test_reauthentication(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
     assert loaded.data[CONF_DEVICE_ID] == "d" * 32  # the same device, now trusted again
+
+
+# -- an outage between the steps of a login: never a dead end at the code -------------
+
+
+@pytest.mark.parametrize("outage", ["code_outages", "token_outages"])
+async def test_outage_after_the_code_goes_back_to_the_password(
+    hass: HomeAssistant, orlen: FakeOrlen, outage: str
+) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["step_id"] == "kod"
+    setattr(orlen, outage, 1)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"kod": CODE})
+    # The code form is used up: the password again, with why - not the code field
+    # that could only answer "log in again".
+    assert result["step_id"] == "orlen"
+    assert result["errors"] == {"base": "cannot_connect"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    if result.get("step_id") == "kod":
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"kod": CODE}
+        )
+    result = await skip_the_rest(hass, result)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_outage_after_the_code_in_reauthentication(
+    hass: HomeAssistant, orlen: FakeOrlen, loaded: MockConfigEntry
+) -> None:
+    orlen.trusted_devices.clear()
+    result = await loaded.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PASSWORD: PASSWORD}
+    )
+    assert result["step_id"] == "kod"
+    orlen.code_outages = 1
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"kod": CODE})
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": "cannot_connect"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PASSWORD: PASSWORD}
+    )
+    assert result["step_id"] == "kod"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"kod": CODE})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+
+
+async def test_a_wrong_code_stays_at_the_code(hass: HomeAssistant, orlen: FakeOrlen) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"kod": "111111"})
+    # Orlen shows its code form again: the next code can go there.
+    assert result["step_id"] == "kod"
+    assert result["errors"] == {"base": "invalid_code"}
+
+
+@pytest.mark.parametrize("outage", ["code_outages", "token_outages"])
+async def test_repair_outage_after_the_code_goes_back_to_the_password(
+    hass: HomeAssistant, orlen: FakeOrlen, loaded: MockConfigEntry, outage: str
+) -> None:
+    from homeassistant.components.repairs import repairs_flow_manager
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.setup import async_setup_component
+
+    issue = f"{loaded.entry_id}_relogin"
+    ir.async_create_issue(
+        hass, DOMAIN, issue, is_fixable=True, severity=ir.IssueSeverity.ERROR,
+        translation_key="relogin",
+        translation_placeholders={"username": USERNAME, "przyczyna": ""},
+        data={"entry_id": loaded.entry_id},
+    )
+    orlen.trusted_devices.clear()
+    assert await async_setup_component(hass, "repairs", {})
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
+    flow = await manager.async_init(DOMAIN, data={"issue_id": issue})
+    flow = await manager.async_configure(flow["flow_id"], {"password": PASSWORD})
+    assert flow["step_id"] == "kod"
+    setattr(orlen, outage, 1)
+    flow = await manager.async_configure(flow["flow_id"], {"kod": CODE})
+    assert flow["step_id"] == "haslo"
+    assert flow["errors"] == {"base": "cannot_connect"}
+    flow = await manager.async_configure(flow["flow_id"], {"password": PASSWORD})
+    if flow.get("step_id") == "kod":
+        flow = await manager.async_configure(flow["flow_id"], {"kod": CODE})
+    assert flow["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None

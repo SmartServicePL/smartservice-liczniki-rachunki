@@ -123,6 +123,10 @@ class FakeOrlen:
     offline: bool = False
     # The full download fails (the list of meters answers 503); the light call works.
     fail_full: bool = False
+    # The next sending of the SMS code answers 502 / the next token of eBOK 503
+    # (an outage between the steps of a login).
+    code_outages: int = 0
+    token_outages: int = 0
     ppg_calls: int = 0
     # Internal state: every token with its own expiry, moved an hour ahead by every
     # answered call (the sliding token of eBOK).
@@ -178,6 +182,9 @@ class FakeOrlen:
         return web.Response(text="<html><body>eBOK</body></html>", content_type="text/html")
 
     async def get_token(self, request: web.Request) -> web.Response:
+        if self.token_outages:
+            self.token_outages -= 1
+            raise web.HTTPServiceUnavailable
         if request.cookies.get("ebok_session") not in self.sessions:
             return web.json_response({"Code": 2, "Message": "no session"})
         token = secrets.token_hex(16)
@@ -291,6 +298,9 @@ class FakeOrlen:
     async def authenticate(self, request: web.Request) -> web.Response:
         form = await request.post()
         if request.query.get("execution") == "sms":
+            if self.code_outages:
+                self.code_outages -= 1
+                raise web.HTTPBadGateway
             if form.get(self.code_field) != CODE:
                 page = CODE_PAGE.format(field=self.code_field,
                                         error='<span id="input-error">Nieprawidłowy kod</span>')

@@ -119,6 +119,13 @@ class FormLogin:
         # The address where the login ended (``_done``).
         self.final_url: URL | None = None
 
+    @property
+    def waiting_code(self) -> bool:
+        """A code form of the supplier waits: the next code can be sent. After a
+        failed sending the form is used up - only a new login asks for a code again."""
+
+        return self._pending is not None
+
     # -- what a supplier gives ----------------------------------------------------
 
     async def _begin(self) -> tuple[URL, str]:

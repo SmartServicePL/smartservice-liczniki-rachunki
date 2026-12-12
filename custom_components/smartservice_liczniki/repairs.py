@@ -68,6 +68,7 @@ class LoginRepairFlow(RepairsFlow):
             try:
                 done = await self._driver.start(user_input[CONF_PASSWORD])
             except SupplierError as err:
+                LOGGER.warning("Login: password step refused - %s (%s)", err.key, err)
                 errors["base"] = err.key
             except Exception:
                 LOGGER.exception("Login failed")
@@ -78,6 +79,9 @@ class LoginRepairFlow(RepairsFlow):
                 result = await self._finish(errors)
                 if result is not None:
                     return result
+        return self._password_form(entry, errors)
+
+    def _password_form(self, entry: Any, errors: dict[str, str]) -> FlowResult:
         return self.async_show_form(
             step_id="haslo",
             data_schema=PASSWORD_SCHEMA,
@@ -94,6 +98,7 @@ class LoginRepairFlow(RepairsFlow):
             try:
                 done = await self._driver.code(user_input[CONF_CODE])
             except SupplierError as err:
+                LOGGER.warning("Login: code step refused - %s (%s)", err.key, err)
                 errors["base"] = err.key
             except Exception:
                 LOGGER.exception("Code failed")
@@ -105,6 +110,13 @@ class LoginRepairFlow(RepairsFlow):
                         return result
                 else:
                     errors["base"] = "invalid_code"
+        # No code form waits any more (the sending failed, or the session after the
+        # code did): a second code cannot go anywhere - back to the password, with why.
+        if errors and (self._driver is None or not self._driver.waiting_code):
+            entry = self._entry()
+            if entry is None:
+                return self.async_abort(reason="entry_gone")
+            return self._password_form(entry, errors)
         return self.async_show_form(step_id="kod", data_schema=CODE_SCHEMA, errors=errors)
 
     async def _finish(self, errors: dict[str, str]) -> FlowResult | None:
@@ -118,6 +130,7 @@ class LoginRepairFlow(RepairsFlow):
         try:
             state = await self._driver.finish()
         except SupplierError as err:
+            LOGGER.warning("Login: session after the login refused - %s (%s)", err.key, err)
             errors["base"] = err.key
             return None
         # The session of this login goes to the entry: no second login, no second SMS.
