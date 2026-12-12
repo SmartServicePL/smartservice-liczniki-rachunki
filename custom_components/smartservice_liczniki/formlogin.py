@@ -155,14 +155,15 @@ class FormLogin:
                     method, target, timeout=TIMEOUT, allow_redirects=False, **kwargs
                 ) as resp:
                     if resp.status >= 500:
-                        raise self.cannot_connect(f"HTTP {resp.status}")
+                        # The path only: the query of a login carries its codes.
+                        raise self.cannot_connect(f"HTTP {resp.status} {target.path}")
                     location = resp.headers.get("Location")
                     if resp.status in REDIRECTS and location:
                         following = URL(urljoin(str(resp.url), location))
                     else:
                         return resp.url, await resp.text()
             except (aiohttp.ClientError, TimeoutError) as err:
-                raise self.cannot_connect(type(err).__name__) from err
+                raise self.cannot_connect(f"{type(err).__name__} {target.path}") from err
             if self._stop(following):
                 return following, ""
             if resp.status in (307, 308):

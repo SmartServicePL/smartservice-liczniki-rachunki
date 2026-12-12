@@ -1,5 +1,12 @@
 # Lista zmian
 
+## 1.0.4
+
+- Logowanie Orlen i Energa24 (ORLEN ID): gdy po wpisaniu kodu SMS połączenie z dostawcą się nie uda, okno wraca do kroku hasła z powodem. Wcześniej zostawało pole kodu, którego nie dało się już wysłać.
+- Etap i rodzaj błędu logowania zapisywane w logu Home Assistant (bez hasła i kodu).
+
+(EN) Orlen and Energa24 (ORLEN ID) login: when the connection fails after the SMS code, the window goes back to the password step with the reason instead of leaving a code field that could no longer be sent; the step and kind of a login failure are written to the Home Assistant log (without the password or the code).
+
 ## 1.0.3
 
 - Nowa nazwa integracji: „Liczniki dostawców (Orlen/Energa)”.

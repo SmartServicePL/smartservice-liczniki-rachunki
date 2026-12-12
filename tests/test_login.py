@@ -6,6 +6,7 @@ import aiohttp
 import pytest
 
 from custom_components.smartservice_liczniki.orlen.errors import (
+    CannotConnect,
     InvalidAuth,
     InvalidCode,
     LockedOut,
@@ -92,3 +93,22 @@ async def test_changed_login_page_is_named(orlen: FakeOrlen) -> None:
     async with session() as http:
         with pytest.raises(PageChanged):
             await OrlenLogin(http, orlen.base, DEVICE).start(USERNAME, PASSWORD)
+
+
+async def test_an_outage_names_the_step_never_the_code(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        login = OrlenLogin(http, orlen.base, DEVICE)
+        assert await login.start(USERNAME, PASSWORD) is False
+        orlen.code_outages = 1
+        with pytest.raises(CannotConnect) as sending:
+            await login.submit_code(CODE)
+        # For the log: the status and the path of the step, never its query.
+        assert str(sending.value).startswith("HTTP 502 /")
+        assert CODE not in str(sending.value) and "?" not in str(sending.value)
+        assert login.waiting_code is False, "the code form is used up"
+        assert await login.start(USERNAME, PASSWORD) is False
+        assert await login.submit_code(CODE) is True
+        orlen.token_outages = 1
+        with pytest.raises(CannotConnect) as token:
+            await login.fetch_token()
+        assert str(token.value) == "HTTP 503 /auth/get-auth-token-v2"

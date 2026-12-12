@@ -73,16 +73,20 @@ class OrlenLogin(FormLogin):
     async def _json(self, method: str, url: str, **kwargs: Any) -> dict[str, Any]:
         try:
             async with self._session.request(method, url, timeout=TIMEOUT, **kwargs) as resp:
+                path = resp.url.path
                 if resp.status >= 500:
-                    raise CannotConnect(f"HTTP {resp.status}")
+                    raise CannotConnect(f"HTTP {resp.status} {path}")
                 try:
                     data = await resp.json(content_type=None)
                 except (ValueError, aiohttp.ContentTypeError) as err:
-                    raise CannotConnect("answer is not JSON") from err
+                    raise CannotConnect(
+                        f"answer is not JSON: HTTP {resp.status} {path} "
+                        f"{resp.content_type}"
+                    ) from err
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnect(type(err).__name__) from err
+            raise CannotConnect(f"{type(err).__name__} {URL(url).path}") from err
         if not isinstance(data, dict):
-            raise CannotConnect("answer is not an object")
+            raise CannotConnect(f"answer is not an object: {path}")
         if data.get("Code") == LOCKED_CODE:
             raise LockedOut
         return data
@@ -117,5 +121,6 @@ class OrlenLogin(FormLogin):
         )
         token = data.get("Token")
         if not isinstance(token, str) or not token:
-            raise CannotConnect("no token")
+            # eBOK's own answer code says why (2: no session after the login).
+            raise CannotConnect(f"no token: Code {data.get('Code')}")
         return TokenInfo(token, parse_utc(data.get("TokenExpireDateUtc")))
