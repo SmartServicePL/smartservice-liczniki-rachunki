@@ -1,5 +1,12 @@
 # Lista zmian
 
+## 1.0.5
+
+- Logowanie Orlen: po kodzie SMS integracja pobiera sesję eBOK tak jak przeglądarka: ze strony głównej eBOK, z ciasteczkami w niezmienionej postaci. Gdy eBOK odmówi, pyta jeszcze raz starszą drogą.
+- W logu Home Assistant przy nieudanym logowaniu: status, rodzaj i długość odpowiedzi eBOK, bez jej treści, hasła i kodu.
+
+(EN) Orlen login: after the SMS code the integration gets the eBOK session the way a browser does: from the eBOK home page, with cookies sent unchanged; when eBOK refuses, it asks once more the older way. The Home Assistant log of a failed login gets the status, kind and length of the eBOK answer, without its content, the password or the code.
+
 ## 1.0.4
 
 - Logowanie Orlen i Energa24 (ORLEN ID): gdy po wpisaniu kodu SMS połączenie z dostawcą się nie uda, okno wraca do kroku hasła z powodem. Wcześniej zostawało pole kodu, którego nie dało się już wysłać.

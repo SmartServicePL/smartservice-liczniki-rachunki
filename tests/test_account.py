@@ -27,7 +27,7 @@ def account(http: aiohttp.ClientSession, orlen: FakeOrlen) -> OrlenAccount:
 
 
 def session() -> aiohttp.ClientSession:
-    return aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True))
+    return aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True, quote_cookie=False))
 
 
 async def test_all_pages_of_readings(orlen: FakeOrlen, monkeypatch: pytest.MonkeyPatch) -> None:

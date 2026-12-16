@@ -131,7 +131,8 @@ async def wizard_login(hass: HomeAssistant, orlen: FakeOrlen, entry: MockConfigE
 
     from custom_components.smartservice_liczniki import PENDING
 
-    async with aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True)) as http:
+    jar = aiohttp.CookieJar(unsafe=True, quote_cookie=False)
+    async with aiohttp.ClientSession(cookie_jar=jar) as http:
         account = await logged_in(http, orlen, entry.data[CONF_DEVICE_ID])
         state = account.export_state()
     hass.data.setdefault(DOMAIN, {}).setdefault(PENDING, {})[entry.unique_id] = state

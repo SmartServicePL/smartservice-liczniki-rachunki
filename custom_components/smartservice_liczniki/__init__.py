@@ -66,7 +66,11 @@ def new_session(hass: HomeAssistant, base_url: str) -> aiohttp.ClientSession:
         unsafe = True  # cookies of an address without a name (the simulated server)
     except ValueError:
         unsafe = False
-    return async_create_clientsession(hass, cookie_jar=aiohttp.CookieJar(unsafe=unsafe))
+    # Cookies go back as the browser sends them: never quoted (a session cookie with
+    # "/" or "=" in quotes is a different value for the supplier).
+    return async_create_clientsession(
+        hass, cookie_jar=aiohttp.CookieJar(unsafe=unsafe, quote_cookie=False)
+    )
 
 
 def store_for(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:

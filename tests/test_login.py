@@ -12,7 +12,7 @@ from custom_components.smartservice_liczniki.orlen.errors import (
     LockedOut,
     PageChanged,
 )
-from custom_components.smartservice_liczniki.orlen.login import OrlenLogin, parse_forms
+from custom_components.smartservice_liczniki.orlen.login import OrlenLogin, describe, parse_forms
 
 from .fake_orlen import CODE, CODE_PAGE, LOGIN_PAGE, PASSWORD, USERNAME, FakeOrlen
 
@@ -20,7 +20,8 @@ DEVICE = "a" * 32
 
 
 def session() -> aiohttp.ClientSession:
-    return aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True))
+    # As the integration's own session (new_session): cookies never quoted.
+    return aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True, quote_cookie=False))
 
 
 def test_forms_are_read_by_type() -> None:
@@ -112,3 +113,56 @@ async def test_an_outage_names_the_step_never_the_code(orlen: FakeOrlen) -> None
         with pytest.raises(CannotConnect) as token:
             await login.fetch_token()
         assert str(token.value) == "HTTP 503 /auth/get-auth-token-v2"
+
+
+async def _logged_in(http: aiohttp.ClientSession, orlen: FakeOrlen) -> OrlenLogin:
+    login = OrlenLogin(http, orlen.base, DEVICE)
+    assert await login.start(USERNAME, PASSWORD) is False
+    assert await login.submit_code(CODE) is True
+    return login
+
+
+async def test_token_is_asked_from_the_home_page_with_json(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        token = await (await _logged_in(http, orlen)).fetch_token()
+    assert token.token
+    assert orlen.token_calls == ["/auth/get-auth-token-v2"]
+
+
+async def test_refused_current_call_asks_the_older_one(orlen: FakeOrlen) -> None:
+    orlen.v2_refused = True
+    async with session() as http:
+        token = await (await _logged_in(http, orlen)).fetch_token()
+    assert token.token
+    assert orlen.token_calls == ["/auth/get-auth-token-v2", "/auth/get-auth-token"]
+
+
+async def test_no_session_is_described_without_content(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        login = await _logged_in(http, orlen)
+        orlen.sessions.clear()
+        with pytest.raises(CannotConnect) as refused:
+            await login.fetch_token()
+    text = str(refused.value)
+    assert text.startswith("no session: HTTP 401 /auth/get-auth-token ")
+    assert "0 B, empty" in text
+    assert DEVICE not in text and CODE not in text and "?" not in text
+    assert orlen.token_calls == ["/auth/get-auth-token-v2", "/auth/get-auth-token"]
+
+
+async def test_quoted_session_cookie_is_not_a_session(orlen: FakeOrlen) -> None:
+    # aiohttp quotes a cookie with "/" or "=" unless told not to; eBOK does not unquote.
+    async with aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True)) as http:
+        login = await _logged_in(http, orlen)
+        with pytest.raises(CannotConnect, match=r"^no session: HTTP 401"):
+            await login.fetch_token()
+
+
+def test_answers_are_described_by_shape_only() -> None:
+    assert describe(200, "/p", "text/html", b"<html>tok</html>", None) == (
+        "HTTP 200 /p text/html 16 B, not JSON"
+    )
+    assert describe(
+        200, "/p", "application/json", b'{"Token":"x","Code":0}', {"Token": "x", "Code": 0}
+    ) == "HTTP 200 /p application/json 22 B, keys Code,Token"
+    assert describe(200, "/p", "", b'"x"', "x") == "HTTP 200 /p - 3 B, str"

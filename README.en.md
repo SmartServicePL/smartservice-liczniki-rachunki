@@ -2,7 +2,7 @@
 
 Meter readings and bills of energy suppliers in Home Assistant.
 
-Version 1.0.4. One integration, one wizard, every supplier can be skipped:
+Version 1.0.5. One integration, one wizard, every supplier can be skipped:
 
 - **Orlen – Gas** (eBOK myORLEN): gas meter readings and gas bills;
 - **Energa24** (ENERGA-OBRÓT): electricity bills;

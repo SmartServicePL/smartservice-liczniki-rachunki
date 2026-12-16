@@ -127,6 +127,9 @@ class FakeOrlen:
     # (an outage between the steps of a login).
     code_outages: int = 0
     token_outages: int = 0
+    # eBOK refuses the current token call (HTTP 401): the older one is asked.
+    v2_refused: bool = False
+    token_calls: list[str] = field(default_factory=list)
     ppg_calls: int = 0
     # Internal state: every token with its own expiry, moved an hour ahead by every
     # answered call (the sliding token of eBOK).
@@ -172,9 +175,10 @@ class FakeOrlen:
         )
 
     async def callback(self, request: web.Request) -> web.Response:
-        session = secrets.token_hex(8)
+        # A session value as eBOK gives it (base64): "/" and "=" must come back unquoted.
+        session = secrets.token_hex(8) + "/a+b=="
         self.sessions.add(session)
-        response = web.HTTPFound("/?show=modal")
+        response = web.HTTPFound("/home")
         response.set_cookie("ebok_session", session)
         raise response
 
@@ -185,8 +189,17 @@ class FakeOrlen:
         if self.token_outages:
             self.token_outages -= 1
             raise web.HTTPServiceUnavailable
-        if request.cookies.get("ebok_session") not in self.sessions:
-            return web.json_response({"Code": 2, "Message": "no session"})
+        self.token_calls.append(request.path)
+        raw = request.headers.get("Cookie", "")
+        session = next(
+            (part.split("=", 1)[1] for part in raw.split("; ") if part.startswith("ebok_session=")),
+            None,
+        )
+        if session not in self.sessions or (self.v2_refused and request.path.endswith("-v2")):
+            # As eBOK: no session = HTTP 401 with an empty body.
+            return web.Response(status=401)
+        assert request.headers.get("Accept", "").startswith("application/json")
+        assert request.headers.get("Referer", "").endswith("/home")
         token = secrets.token_hex(16)
         self.tokens[token] = datetime.now(UTC) + TOKEN_LIFETIME
         self._token = token
@@ -333,7 +346,9 @@ class FakeOrlen:
         app.router.add_post("/auth/oid/init-login", self.init_login)
         app.router.add_get("/auth/oid/callback", self.callback)
         app.router.add_get("/auth/get-auth-token-v2", self.get_token)
+        app.router.add_get("/auth/get-auth-token", self.get_token)
         app.router.add_get("/", self.home)
+        app.router.add_get("/home", self.home)
         app.router.add_get("/crm/get-ppg-list", self.ppg_list)
         app.router.add_get("/notification/get-unreaded-count", self.unread_count)
         app.router.add_get("/crm/get-all-ppg-readings-for-meter", self.readings_page)
