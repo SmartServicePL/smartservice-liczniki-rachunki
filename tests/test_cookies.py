@@ -71,6 +71,7 @@ async def test_a_removed_copy_of_another_scope_does_not_hide_the_living_one() ->
     ]
 
 
+@pytest.mark.usefixtures("local_sockets")
 async def test_two_of_one_name_both_go_the_longer_path_first() -> None:
     seen: list[str] = []
 
@@ -110,6 +111,7 @@ async def test_a_cookie_set_again_without_an_end_has_no_end(
     "plain", '"in/quotes=="', "CfDJ8%2Fabc%2B==", '{"a":1,"b":"c d"}', "a b", "x|y@z", "zażółć",
     '"half', "", "a=b=c",
 ])
+@pytest.mark.usefixtures("local_sockets")
 async def test_a_value_goes_back_unchanged(value: str) -> None:
     """Over the wire as well, and after a restart (kept as text)."""
 
