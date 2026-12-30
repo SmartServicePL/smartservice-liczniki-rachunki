@@ -53,7 +53,10 @@ class LoginRepairFlow(RepairsFlow):
             return Energa24Driver(self.hass, username, bool(entry.data.get(CONF_ORLEN_ID)))
         if provider == PROVIDER_MOJLICZNIK:
             return MeterDriver(self.hass, username, entry.data[CONF_DEVICE_ID])
-        return OrlenDriver(self.hass, username, entry.data[CONF_DEVICE_ID])
+        return OrlenDriver(
+            self.hass, username, entry.data[CONF_DEVICE_ID],
+            orlen_id=bool(entry.data.get(CONF_ORLEN_ID, True)),
+        )
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         return await self.async_step_haslo()

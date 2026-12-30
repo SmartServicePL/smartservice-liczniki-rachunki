@@ -21,6 +21,7 @@ from custom_components.smartservice_liczniki.const import (
     PROVIDER_ORLEN,
     ZONE,
 )
+from custom_components.smartservice_liczniki.cookies import BrowserCookieJar
 from custom_components.smartservice_liczniki.orlen.account import OrlenAccount
 from custom_components.smartservice_liczniki.orlen.login import OrlenLogin
 
@@ -131,8 +132,7 @@ async def wizard_login(hass: HomeAssistant, orlen: FakeOrlen, entry: MockConfigE
 
     from custom_components.smartservice_liczniki import PENDING
 
-    jar = aiohttp.CookieJar(unsafe=True, quote_cookie=False)
-    async with aiohttp.ClientSession(cookie_jar=jar) as http:
+    async with aiohttp.ClientSession(cookie_jar=BrowserCookieJar()) as http:
         account = await logged_in(http, orlen, entry.data[CONF_DEVICE_ID])
         state = account.export_state()
     hass.data.setdefault(DOMAIN, {}).setdefault(PENDING, {})[entry.unique_id] = state

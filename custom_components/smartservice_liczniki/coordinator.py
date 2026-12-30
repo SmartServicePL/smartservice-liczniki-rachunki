@@ -6,7 +6,7 @@ of the night fixed for the home (and right after the wizard or a new login), err
 make the pause grow, and a session that ended goes to the person at once with the
 reason and „Zaloguj ponownie” (repairs.py).
 
-Orlen: a new login always needs an SMS code, so nothing here ever logs in.
+Orlen: a new login is always made by the person, so nothing here ever logs in.
 """
 
 from __future__ import annotations
@@ -57,6 +57,7 @@ RELOGIN = "relogin"
 LOGIN_ISSUES = (
     CaptchaRequired.key,
     RELOGIN,
+    "relogin_ebok",
     "relogin_energa24",
     "relogin_energa24_oid",
     "captcha_energa24",
@@ -383,6 +384,10 @@ class OrlenCoordinator(SupplierCoordinator[OrlenData]):
     """One Orlen account (gas): nothing here ever logs in."""
 
     account: OrlenAccount
+
+    @property
+    def relogin_key(self) -> str:  # type: ignore[override]
+        return RELOGIN if self.account.orlen_id else "relogin_ebok"
 
     async def _fetch(self, now: datetime) -> OrlenData:
         return await self.account.fetch_all()

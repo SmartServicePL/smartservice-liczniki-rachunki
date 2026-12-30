@@ -8,16 +8,26 @@ import aiohttp
 import pytest
 from yarl import URL
 
+from custom_components.smartservice_liczniki.cookies import BrowserCookieJar
 from custom_components.smartservice_liczniki.formlogin import describe_step
 from custom_components.smartservice_liczniki.orlen.errors import (
     AccountNotLinked,
     CannotConnect,
+    CodeRequired,
+    EbokCodeError,
+    EbokInvalidAuth,
     InvalidAuth,
     InvalidCode,
     LockedOut,
+    NoSession,
     PageChanged,
 )
-from custom_components.smartservice_liczniki.orlen.login import OrlenLogin, describe, parse_forms
+from custom_components.smartservice_liczniki.orlen.login import (
+    EbokLogin,
+    OrlenLogin,
+    describe,
+    parse_forms,
+)
 
 from .fake_orlen import CODE, CODE_PAGE, LOGIN_PAGE, PASSWORD, USERNAME, FakeOrlen
 
@@ -25,8 +35,8 @@ DEVICE = "a" * 32
 
 
 def session() -> aiohttp.ClientSession:
-    # As the integration's own session (new_session): cookies never quoted.
-    return aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True, quote_cookie=False))
+    # As the integration's own session (new_session).
+    return aiohttp.ClientSession(cookie_jar=BrowserCookieJar())
 
 
 def test_forms_are_read_by_type() -> None:
@@ -201,8 +211,9 @@ async def test_another_end_without_a_session_is_not_called_so(
     orlen.landing = landing
     async with session() as http:
         login = await _logged_in(http, orlen)
-        with pytest.raises(CannotConnect, match=r"^no session: HTTP 401 /auth/get-auth-token-v2 "):
+        with pytest.raises(NoSession, match=r"^no session: HTTP 401 /auth/get-auth") as refused:
             await login.fetch_token()
+    assert refused.value.key == "orlen_no_session"
 
 
 async def test_the_log_has_the_steps_after_the_code_and_no_value(
@@ -214,14 +225,21 @@ async def test_the_log_has_the_steps_after_the_code_and_no_value(
             login = await _logged_in(http, orlen)
             with pytest.raises(AccountNotLinked):
                 await login.fetch_token()
-    lines = [r.getMessage() for r in caplog.records if "steps after" in r.getMessage()]
+    lines = [r.getMessage() for r in caplog.records if "Login: steps" in r.getMessage()]
     assert lines == [
-        "Login: steps after the last form - "
+        "Login: steps - GET 127.0.0.1/ 200; "
+        "POST 127.0.0.1/auth/oid/init-login 200 params api-version; "
+        "GET 127.0.0.1/realms/oid/protocol/openid-connect/auth 200"
+        " params client_id,response_type,state; "
+        "POST 127.0.0.1/realms/oid/login-actions/authenticate 200"
+        " params execution,session_code,tab_id; "
         "POST 127.0.0.1/realms/oid/login-actions/authenticate 302"
         " params execution,session_code,tab_id cookies KEYCLOAK_IDENTITY; "
         "GET 127.0.0.1/auth/oid/callback 302 params code,state; "
         "GET 127.0.0.1/ 200 params action,connect,email,state; "
-        "GET 127.0.0.1/home 200"
+        "GET 127.0.0.1/home 200; "
+        "GET 127.0.0.1/auth/get-auth-token-v2 401 params api-version,deviceId; "
+        "held for eBOK: pgnig-ebok-device-token"
     ]
     for secret in (CODE, PASSWORD, USERNAME, "example", DEVICE, "tajny", "c1", "st1"):
         assert secret not in lines[0]
@@ -234,7 +252,7 @@ async def test_a_good_login_leaves_no_steps_in_the_log(
     async with session() as http:
         login = await _logged_in(http, orlen)
         assert (await login.fetch_token()).token
-    assert login.trail and "steps after" not in caplog.text
+    assert login.trail and "Login: steps" not in caplog.text
 
 
 def test_a_code_in_a_path_or_a_name_is_hidden() -> None:
@@ -247,3 +265,82 @@ def test_a_code_in_a_path_or_a_name_is_hidden() -> None:
         "GET ebok.example/aktywacja/… 302 params state,…"
         " cookies .AspNetCore.OpenIdConnect.Nonce.…,ebok_session"
     )
+    removed = describe_step("GET", URL("https://ebok.example/"), 200, [
+        "old=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/",
+    ])
+    assert removed == "GET ebok.example/ 200 cookies -old"
+
+
+# -- the session of eBOK as a browser keeps it ---------------------------------------
+
+
+@pytest.mark.parametrize("old", [
+    ("ebok_session=; max-age=0; path=/",),
+    ("ebok_session=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/",),
+    ("ebok_session=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/auth/get-auth-token-v2",),
+])
+@pytest.mark.parametrize("form", ["{}", '"{}"', "{} x", '{{"id":"{}"}}'])
+async def test_the_session_is_what_ebok_set(
+    orlen: FakeOrlen, old: tuple[str, ...], form: str
+) -> None:
+    """A cookie from before the login removed next to the new one, and a value in any
+    form: the token comes."""
+
+    orlen.old_session, orlen.session_format = old, form
+    async with session() as http:
+        assert (await (await _logged_in(http, orlen)).fetch_token()).token
+
+
+async def test_every_request_of_the_login_looks_like_the_browser(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        await (await _logged_in(http, orlen)).fetch_token()
+    assert orlen.password_posts == 1 and orlen.token_calls
+    assert orlen.not_browser == []
+
+
+async def test_the_offer_of_a_second_step_is_left_for_later(orlen: FakeOrlen) -> None:
+    orlen.offer, orlen.require_code = True, False
+    async with session() as http:
+        login = OrlenLogin(http, orlen.base, DEVICE)
+        assert await login.start(USERNAME, PASSWORD) is True
+        assert (await login.fetch_token()).token
+    # Only "later" is answered; the button that turns it on is never sent.
+    assert orlen.offer_answers == [{"offer": "sms", "CANCEL_2FA": "Pomin"}]
+
+
+# -- the login of eBOK itself ------------------------------------------------------------
+
+
+async def test_the_ebok_login_gives_the_token_without_a_code(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        login = EbokLogin(http, orlen.base, DEVICE)
+        assert await login.start(USERNAME, PASSWORD) is True
+        info = await login.fetch_token()
+        assert not login.waiting_code
+        with pytest.raises(CodeRequired):
+            await login.submit_code(CODE)
+    assert info.token in orlen.tokens and info.expires is not None
+    assert orlen.ebok_logins == [{
+        "identificator": USERNAME, "accessPin": PASSWORD, "rememberLogin": False,
+        "DeviceId": DEVICE, "DeviceName": "Home Assistant", "DeviceType": "Web",
+    }]
+    assert (orlen.init_logins, orlen.sms_sent, orlen.token_calls) == (0, 0, [])
+    assert orlen.not_browser == []
+
+
+async def test_a_refused_ebok_login_is_named(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        login = EbokLogin(http, orlen.base, DEVICE)
+        with pytest.raises(EbokInvalidAuth) as refused:
+            await login.start(USERNAME, "zle")
+        assert refused.value.key == "ebok_invalid_auth"
+        assert USERNAME not in str(refused.value) and "zle" not in str(refused.value)
+        for code, error in (
+            (1005, EbokInvalidAuth), (1015, EbokInvalidAuth), (1025, LockedOut),
+            (1018, EbokCodeError), (1011, EbokCodeError), (1, EbokCodeError),
+        ):
+            orlen.ebok_code = code
+            with pytest.raises(error):
+                await login.start(USERNAME, PASSWORD)
+        with pytest.raises(CannotConnect):
+            await login.fetch_token()

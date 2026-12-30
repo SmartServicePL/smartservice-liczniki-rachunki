@@ -10,7 +10,11 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.smartservice_liczniki.const import CONF_DEVICE_ID, DOMAIN
+from custom_components.smartservice_liczniki.const import (
+    CONF_DEVICE_ID,
+    CONF_ORLEN_ID,
+    DOMAIN,
+)
 
 from .fake_energa import FakeEnerga24
 from .fake_orlen import CODE, PASSWORD, USERNAME, FakeOrlen
@@ -39,14 +43,14 @@ async def skip_the_rest(hass: HomeAssistant, result: dict) -> dict:
     )
 
 
-async def start(hass: HomeAssistant) -> dict:
+async def start(hass: HomeAssistant, step: str = "orlen") -> dict:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["orlen", "pomin_orlen"]
+    assert result["menu_options"] == ["orlen", "orlen_konto", "pomin_orlen"]
     return await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "orlen"}
+        result["flow_id"], {"next_step_id": step}
     )
 
 
@@ -182,6 +186,55 @@ async def test_an_account_not_linked_is_said_so(hass: HomeAssistant, orlen: Fake
     # The password again, with what to do - never "no connection".
     assert result["step_id"] == "orlen"
     assert result["errors"] == {"base": "orlen_not_linked"}
+
+
+async def test_the_ebok_login_needs_no_code(hass: HomeAssistant, orlen: FakeOrlen) -> None:
+    result = await start(hass, "orlen_konto")
+    assert result["step_id"] == "orlen_konto"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_USERNAME: USERNAME, CONF_PASSWORD: "zle"}
+    )
+    assert result["step_id"] == "orlen_konto"
+    assert result["errors"] == {"base": "ebok_invalid_auth"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    # No single sign-on of ORLEN ID: Energa24 asks how to log in, without a reason.
+    assert result["step_id"] == "energa24"
+    assert result["description_placeholders"] == {"przyczyna": ""}
+    result = await skip_the_rest(hass, result)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_ORLEN_ID] is False
+    await hass.async_block_till_done()
+    assert (orlen.init_logins, orlen.sms_sent, len(orlen.ebok_logins)) == (0, 0, 2)
+    assert hass.states.get("sensor.gazomierz_0001_meter_reading").state == "1300.0"
+
+
+async def test_an_ended_session_of_the_ebok_login_asks_for_its_password(
+    hass: HomeAssistant, orlen: FakeOrlen
+) -> None:
+    from homeassistant.components.repairs import repairs_flow_manager
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.setup import async_setup_component
+
+    result = await start(hass, "orlen_konto")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    result = await skip_the_rest(hass, result)
+    await hass.async_block_till_done()
+    entry = result["result"]
+    orlen.expire_tokens()
+    await entry.runtime_data.async_refresh()
+    issue = f"{entry.entry_id}_relogin_ebok"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is not None
+    assert len(orlen.ebok_logins) == 1, "no login of ours"
+    assert await async_setup_component(hass, "repairs", {})
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
+    flow = await manager.async_init(DOMAIN, data={"issue_id": issue})
+    flow = await manager.async_configure(flow["flow_id"], {"password": PASSWORD})
+    assert flow["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
+    assert entry.runtime_data.last_update_success
+    assert (orlen.init_logins, orlen.sms_sent, len(orlen.ebok_logins)) == (0, 0, 2)
 
 
 async def test_a_wrong_code_stays_at_the_code(hass: HomeAssistant, orlen: FakeOrlen) -> None:

@@ -42,17 +42,28 @@ CAPTCHA_MARKERS = ("g-recaptcha", "h-captcha", "cf-turnstile", "frc-captcha")
 # "get-auth-token-v2", "session_code"). Anything else in a path or a name may be a code.
 PLAIN_WORD = re.compile(r"[A-Za-z]{1,20}(?:[._-](?:[A-Za-z]{1,20}|v?\d{1,2}))*")
 HIDDEN = "…"
+# The button of ORLEN ID that leaves the offer of a second login step for later: the page
+# comes after a good password, and the login goes on only when it is answered.
+SKIP_OFFER = "CANCEL_2FA"
 
 
 def _plain(word: str) -> str:
     return word if not word or PLAIN_WORD.fullmatch(word) else HIDDEN
 
 
-def _cookie_name(header: str) -> str:
-    """The name of a ``Set-Cookie``; a long part of it (a nonce in the name) is hidden."""
+def _address(text: str) -> URL:
+    """An address exactly as the server gave it: its codes are never written another way."""
 
-    name = header.split("=", 1)[0].strip()
-    return ".".join(part if len(part) <= 24 else HIDDEN for part in name.split("."))
+    return URL(text, encoded=text.isascii() and " " not in text)
+
+
+def cookie_name(header: str) -> str:
+    """The name of a ``Set-Cookie``; a long part of it (a nonce in the name) is hidden.
+    A cookie set to nothing (removed) has "-" before it."""
+
+    name, equals, rest = header.partition("=")
+    text = ".".join(part if len(part) <= 24 else HIDDEN for part in name.strip().split("."))
+    return f"-{text}" if equals and not rest.split(";", 1)[0].strip() else text
 
 
 def describe_step(method: str, url: URL, status: int, set_cookies: list[str]) -> str:
@@ -64,7 +75,7 @@ def describe_step(method: str, url: URL, status: int, set_cookies: list[str]) ->
     if url.query:
         text += " params " + ",".join(sorted({_plain(key) for key in url.query}))
     if set_cookies:
-        text += " cookies " + ",".join(sorted({_cookie_name(c) for c in set_cookies}))
+        text += " cookies " + ",".join(sorted({cookie_name(c) for c in set_cookies}))
     return text
 
 
@@ -83,6 +94,7 @@ class Form:
     method: str
     hidden: dict[str, str] = field(default_factory=dict)
     visible: list[tuple[str, str]] = field(default_factory=list)  # (name, type)
+    buttons: dict[str, str] = field(default_factory=dict)
     ident: str = ""
 
     @property
@@ -111,12 +123,17 @@ class _FormParser(HTMLParser):
                 ident=values.get("id", ""),
             )
             self.forms.append(self._current)
+        elif tag == "button" and self._current is not None:
+            if name := values.get("name"):
+                self._current.buttons[name] = values.get("value", "")
         elif tag == "input" and self._current is not None:
             name = values.get("name")
             if not name:
                 return
             kind = values.get("type", "").lower()
-            if kind == "hidden":
+            if kind == "submit":
+                self._current.buttons[name] = values.get("value", "")
+            elif kind == "hidden":
                 self._current.hidden[name] = values.get("value", "")
             elif kind not in IGNORED_TYPES and kind in VISIBLE_TYPES:
                 self._current.visible.append((name, kind))
@@ -148,7 +165,7 @@ class FormLogin:
         self.code_requests = 0
         # The address where the login ended (``_done``).
         self.final_url: URL | None = None
-        # The steps since the last form sent by the person (``describe_step``), for the log.
+        # The steps of the login so far (``describe_step``), for the log.
         self.trail: list[str] = []
 
     @property
@@ -175,16 +192,24 @@ class FormLogin:
 
         return False
 
+    def _page_headers(self, method: str, target: URL, referer: URL | None) -> dict[str, str]:
+        """The headers of a page asked for from ``referer`` (default: none of our own)."""
+
+        return {}
+
     # -- pages -------------------------------------------------------------------
 
-    async def _page(self, method: str, url: str, **kwargs: Any) -> tuple[URL, str]:
+    async def _page(
+        self, method: str, url: str, *, referer: URL | None = None, **kwargs: Any
+    ) -> tuple[URL, str]:
         """A page after its redirects, followed one by one."""
 
-        target = URL(url)
+        target = _address(url)
         for _hop in range(MAX_REDIRECTS):
             try:
                 async with self._session.request(
-                    method, target, timeout=TIMEOUT, allow_redirects=False, **kwargs
+                    method, target, timeout=TIMEOUT, allow_redirects=False,
+                    headers=self._page_headers(method, target, referer) or None, **kwargs
                 ) as resp:
                     self.trail.append(
                         describe_step(
@@ -196,7 +221,7 @@ class FormLogin:
                         raise self.cannot_connect(f"HTTP {resp.status} {target.path}")
                     location = resp.headers.get("Location")
                     if resp.status in REDIRECTS and location:
-                        following = URL(urljoin(str(resp.url), location))
+                        following = _address(urljoin(str(resp.url), location))
                     else:
                         return resp.url, await resp.text()
             except (aiohttp.ClientError, TimeoutError) as err:
@@ -213,8 +238,19 @@ class FormLogin:
         target = urljoin(str(page_url), form.action) if form.action else str(page_url)
         data = {**form.hidden, **values}
         if form.method == "post":
-            return await self._page("POST", target, data=data)
-        return await self._page("GET", target, params=data)
+            return await self._page("POST", target, referer=page_url, data=data)
+        return await self._page("GET", target, referer=page_url, params=data)
+
+    async def _past_offer(self, url: URL, html: str) -> tuple[URL, str]:
+        """The offer of a second login step answered with "later" (``SKIP_OFFER``): the
+        account stays as it is."""
+
+        if self._done(url):
+            return url, html
+        form = next((f for f in parse_forms(html) if SKIP_OFFER in f.buttons), None)
+        if form is None:
+            return url, html
+        return await self._submit(url, form, {SKIP_OFFER: form.buttons[SKIP_OFFER]})
 
     # -- steps -------------------------------------------------------------------
 
@@ -222,6 +258,7 @@ class FormLogin:
         """Password step. True: logged in; False: the code is needed."""
 
         self._pending = None
+        self.trail = []
         url, html = await self._begin()
         if self._done(url):
             self.final_url = url
@@ -232,10 +269,10 @@ class FormLogin:
         if form is None or form.user_field is None:
             raise self.page_changed("no login form")
         assert form.password_field is not None
-        self.trail = []
         url, html = await self._submit(
             url, form, {form.user_field: username, form.password_field: password}
         )
+        url, html = await self._past_offer(url, html)
         return self._after(url, html, self.invalid_auth)
 
     async def submit_code(self, code: str) -> bool:
@@ -246,8 +283,8 @@ class FormLogin:
         page_url, form = self._pending
         self._pending = None
         name = form.visible[0][0]
-        self.trail = []
         url, html = await self._submit(page_url, form, {name: code.strip()})
+        url, html = await self._past_offer(url, html)
         return self._after(url, html, InvalidCode)
 
     def _after(self, url: URL, html: str, refused: type[Exception]) -> bool:

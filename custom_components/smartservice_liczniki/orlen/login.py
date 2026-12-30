@@ -1,4 +1,5 @@
-"""Login to Orlen eBOK through ORLEN ID.
+"""Login to Orlen eBOK: through ORLEN ID (``OrlenLogin``), or with the login of eBOK
+itself (``EbokLogin``, at the end).
 
 eBOK starts the login (``/auth/oid/init-login``) and sends the browser to the ORLEN ID
 pages. After the password ORLEN ID may ask for an SMS code. Back on eBOK the token
@@ -6,12 +7,13 @@ for its API comes from ``/auth/get-auth-token-v2`` for the device id. eBOK itsel
 exchanges the authorization code, so the token of eBOK is the only token there is.
 The pages of ORLEN ID are read as forms (formlogin.py).
 
-Like the browser, the token is asked for from the eBOK home page (``/home``, with its
-address as the referrer and JSON accepted). Without a session eBOK answers the token
+Every request looks like the one of the browser (browser.py), and the token is asked for
+from the eBOK home page (``/home``). Without a session eBOK answers the token
 call with HTTP 401 and an empty body. The older ``/auth/get-auth-token`` is gone: eBOK
 answers any unknown address with its HTML page and HTTP 200, so it is never asked.
 The log gets the status, the content type, the length and the key names of each
-answer, never its content, and the steps after the last form (formlogin.describe_step).
+answer, never its content, and the steps of the login (formlogin.describe_step) with the
+names of the cookies held for eBOK at its end.
 
 Where eBOK sends the browser after ORLEN ID says why there is no session (the page's own
 script): ``action=login&connect=true`` - an account of this e-mail that is not linked,
@@ -33,10 +35,37 @@ import aiohttp
 from yarl import URL
 
 from ..const import ORLEN_API_VERSION, ORLEN_DEVICE_COOKIE, ORLEN_DEVICE_NAME
-from ..formlogin import TIMEOUT, Form, FormLogin, has_captcha, parse_forms
-from .errors import AccountNotLinked, CannotConnect, LockedOut, PageChanged
+from ..formlogin import (
+    TIMEOUT,
+    Form,
+    FormLogin,
+    cookie_name,
+    describe_step,
+    has_captcha,
+    parse_forms,
+)
+from .browser import call_headers, page_headers
+from .errors import (
+    AccountNotLinked,
+    CannotConnect,
+    CodeRequired,
+    EbokCodeError,
+    EbokInvalidAuth,
+    LockedOut,
+    NoSession,
+    PageChanged,
+)
 
-__all__ = ["TIMEOUT", "Form", "OrlenLogin", "TokenInfo", "has_captcha", "parse_forms", "parse_utc"]
+__all__ = [
+    "TIMEOUT",
+    "EbokLogin",
+    "Form",
+    "OrlenLogin",
+    "TokenInfo",
+    "has_captcha",
+    "parse_forms",
+    "parse_utc",
+]
 
 LOGGER = logging.getLogger(__name__)
 LOCKED_CODE = 1025
@@ -44,11 +73,9 @@ TOKEN_PATH = "/auth/get-auth-token-v2"
 # The ``error`` of the return address that the page explains with the account.
 NOT_LINKED_ERRORS = frozenset({"1006", "1700", "1701"})
 NO_SESSION = (401, 403)
-JSON_ACCEPT = "application/json, text/plain, */*"
-
-
-class NoSession(CannotConnect):
-    """eBOK answered, but there is no session after the login."""
+LOGIN_PATH = "/auth/login-v3"
+# The codes of ``LOGIN_PATH`` that mean: no such login, or a wrong password.
+REFUSED_CODES = frozenset({1005, 1015})
 
 
 def not_linked(url: URL) -> bool:
@@ -122,21 +149,26 @@ class OrlenLogin(FormLogin):
             and "/realms/" not in url.path
         )
 
-    def _headers(self, referer: str | None = None) -> dict[str, str]:
-        return {
-            "Accept": JSON_ACCEPT,
-            "Origin": self._ebok,
-            "Referer": referer or f"{self._ebok}/",
-        }
+    def _page_headers(self, method: str, target: URL, referer: URL | None) -> dict[str, str]:
+        return page_headers(method, target, referer)
 
     async def _json(
         self, method: str, url: str, *, referer: str | None = None, **kwargs: Any
     ) -> dict[str, Any]:
         try:
             async with self._session.request(
-                method, url, timeout=TIMEOUT, headers=self._headers(referer), **kwargs
+                method,
+                url,
+                timeout=TIMEOUT,
+                headers=call_headers(self._ebok, referer or f"{self._ebok}/"),
+                **kwargs,
             ) as resp:
                 path = resp.url.path
+                self.trail.append(
+                    describe_step(
+                        method, resp.url, resp.status, resp.headers.getall("Set-Cookie", [])
+                    )
+                )
                 status = resp.status
                 content_type = resp.content_type
                 if status >= 500:
@@ -180,7 +212,7 @@ class OrlenLogin(FormLogin):
             raise PageChanged("init-login without an address")
         if not redirect.startswith(("http://", "https://")):
             redirect = "https://" + redirect
-        return await self._page("GET", redirect)
+        return await self._page("GET", redirect, referer=URL(f"{self._ebok}/"))
 
     async def _open_home(self) -> None:
         """The browser lands on the eBOK home page after ORLEN ID; so does the login."""
@@ -188,8 +220,7 @@ class OrlenLogin(FormLogin):
         final = self.final_url
         if final is not None and final.path.rstrip("/") == "/home":
             return
-        referer = str(final.with_query(None)) if final is not None else f"{self._ebok}/"
-        await self._page("GET", f"{self._ebok}/home", headers={"Referer": referer})
+        await self._page("GET", f"{self._ebok}/home", referer=final or URL(f"{self._ebok}/"))
 
     async def submit_code(self, code: str) -> bool:
         try:
@@ -199,8 +230,12 @@ class OrlenLogin(FormLogin):
             raise
 
     def _log_steps(self) -> None:
-        if self.trail:
-            LOGGER.warning("Login: steps after the last form - %s", "; ".join(self.trail))
+        """The steps, and the names of the cookies that go to eBOK: a cookie it set and
+        that is not here was lost on our side."""
+
+        held = self._session.cookie_jar.filter_cookies(URL(f"{self._ebok}{TOKEN_PATH}"))
+        names = ",".join(sorted({cookie_name(morsel.key) for morsel in held.values()})) or "none"
+        LOGGER.warning("Login: steps - %s; held for eBOK: %s", "; ".join(self.trail), names)
 
     async def fetch_token(self) -> TokenInfo:
         try:
@@ -225,3 +260,71 @@ class OrlenLogin(FormLogin):
             # eBOK's own answer code says why (2: no session after the login).
             raise NoSession(f"no token: Code {data.get('Code')}")
         return TokenInfo(token, parse_utc(data.get("TokenExpireDateUtc")))
+
+
+class EbokLogin:
+    """The login of eBOK itself (e-mail and password of eBOK, not of ORLEN ID).
+
+    One call answers with the token. The page of eBOK has no step with a code for it.
+    """
+
+    waiting_code = False
+    code_requests = 0
+
+    def __init__(self, session: aiohttp.ClientSession, ebok_url: str, device_id: str) -> None:
+        self._session = session
+        self._ebok = ebok_url.rstrip("/")
+        self._device_id = device_id
+        self._token: TokenInfo | None = None
+
+    async def start(self, username: str, password: str) -> bool:
+        self._token = None
+        self._session.cookie_jar.update_cookies(
+            {ORLEN_DEVICE_COOKIE: self._device_id}, URL(self._ebok + "/")
+        )
+        try:
+            async with self._session.post(
+                f"{self._ebok}{LOGIN_PATH}",
+                params={"api-version": ORLEN_API_VERSION},
+                headers=call_headers(self._ebok, f"{self._ebok}/"),
+                json={
+                    "identificator": username,
+                    "accessPin": password,
+                    "rememberLogin": False,
+                    "DeviceId": self._device_id,
+                    "DeviceName": ORLEN_DEVICE_NAME,
+                    "DeviceType": "Web",
+                },
+                timeout=TIMEOUT,
+            ) as resp:
+                status, content_type = resp.status, resp.content_type
+                body = await resp.read()
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise CannotConnect(f"{type(err).__name__} {LOGIN_PATH}") from err
+        try:
+            data: object = json.loads(body) if body.strip() else None
+        except ValueError:
+            data = None
+        answer = describe(status, LOGIN_PATH, content_type, body, data)
+        code = data.get("Code") if isinstance(data, dict) else None
+        if code == LOCKED_CODE:
+            raise LockedOut(answer)
+        if code in REFUSED_CODES or (status in NO_SESSION and not code):
+            raise EbokInvalidAuth(answer)
+        if isinstance(code, int) and code:
+            raise EbokCodeError(code)
+        if not isinstance(data, dict) or status >= 400:
+            raise CannotConnect(f"answer is not a login: {answer}")
+        token = data.get("Token")
+        if not isinstance(token, str) or not token:
+            raise CannotConnect(f"no token: {answer}")
+        self._token = TokenInfo(token, parse_utc(data.get("TokenExpireDateUtc")))
+        return True
+
+    async def submit_code(self, code: str) -> bool:
+        raise CodeRequired("the login of eBOK has no code")
+
+    async def fetch_token(self) -> TokenInfo:
+        if self._token is None:
+            raise CannotConnect("no login before the token")
+        return self._token

@@ -6,6 +6,7 @@
         "description": "Krok 1 z 3 – Orlen – Gaz: odczyty gazomierza i rachunki za gaz z eBOK myORLEN. Każdy krok możesz pominąć.",
         "menu_options": {
           "orlen": "Zaloguj się kontem ORLEN ID",
+          "orlen_konto": "Zaloguj się loginem eBOK (e-mail i hasło)",
           "pomin_orlen": "Pomiń – nie mam gazu z Orlen"
         }
       },
@@ -19,6 +20,18 @@
         "data_description": {
           "username": "Adres e-mail konta ORLEN ID.",
           "password": "Hasło konta ORLEN ID."
+        }
+      },
+      "orlen_konto": {
+        "title": "Orlen – logowanie do eBOK",
+        "description": "Zaloguj się e-mailem i hasłem do eBOK myORLEN, bez ORLEN ID. Hasło zostaje tylko w Twoim Home Assistant.",
+        "data": {
+          "username": "E-mail",
+          "password": "Hasło"
+        },
+        "data_description": {
+          "username": "Adres e-mail konta eBOK.",
+          "password": "Hasło konta eBOK."
         }
       },
       "kod": {
@@ -115,11 +128,13 @@
     },
     "error": {
       "invalid_auth": "Orlen nie przyjął e-maila albo hasła.",
+      "ebok_invalid_auth": "eBOK nie przyjął e-maila albo hasła. Jeśli logujesz się przez ORLEN ID, zacznij od nowa i wybierz konto ORLEN ID.",
       "invalid_code": "Orlen nie przyjął kodu. Sprawdź SMS i wpisz kod jeszcze raz.",
       "code_required": "Orlen prosi o kod SMS – zaloguj się ponownie.",
       "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
       "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
       "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
+      "orlen_no_session": "Orlen przyjął logowanie, ale nie otworzył konta. Spróbuj ponownie albo wybierz logowanie loginem eBOK.",
       "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
       "ebok_code": "eBOK odpowiedział błędem.",
       "unknown": "Nieoczekiwany błąd.",
@@ -198,6 +213,9 @@
     "invalid_auth": {
       "message": "Orlen nie przyjął e-maila albo hasła."
     },
+    "ebok_invalid_auth": {
+      "message": "eBOK nie przyjął e-maila albo hasła. Jeśli logujesz się przez ORLEN ID, zacznij od nowa i wybierz konto ORLEN ID."
+    },
     "invalid_code": {
       "message": "Orlen nie przyjął kodu. Sprawdź SMS i wpisz kod jeszcze raz."
     },
@@ -212,6 +230,9 @@
     },
     "cannot_connect": {
       "message": "Brak połączenia z Orlen. Spróbuj za chwilę."
+    },
+    "orlen_no_session": {
+      "message": "Orlen przyjął logowanie, ale nie otworzył konta. Spróbuj ponownie albo wybierz logowanie loginem eBOK."
     },
     "token_rejected": {
       "message": "Sesja Orlen wygasła – zaloguj się ponownie."
@@ -341,6 +362,7 @@
           "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
           "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
           "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
+          "orlen_no_session": "Orlen przyjął logowanie, ale nie otworzył konta. Spróbuj ponownie.",
           "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
           "ebok_code": "eBOK odpowiedział błędem.",
           "unknown": "Nieoczekiwany błąd.",
@@ -385,11 +407,40 @@
           "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
           "page_changed": "Orlen zmienił stronę logowania. Potrzebna jest aktualizacja integracji.",
           "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
+          "orlen_no_session": "Orlen przyjął logowanie, ale nie otworzył konta. Spróbuj ponownie.",
           "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
           "ebok_code": "eBOK odpowiedział błędem.",
           "unknown": "Nieoczekiwany błąd.",
           "orlen_not_linked": "To konto ORLEN ID nie ma jeszcze dostępu do myORLEN. Zaloguj się nim raz na ebok.myorlen.pl i dokończ połączenie albo aktywację konta, potem zaloguj się tutaj.",
           "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
+        }
+      }
+    },
+    "relogin_ebok": {
+      "title": "Orlen: zaloguj się ponownie",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Zaloguj się ponownie",
+            "description": "{przyczyna}Orlen zakończył sesję konta {username}. Wpisz hasło do eBOK.",
+            "data": {
+              "password": "Hasło"
+            },
+            "data_description": {
+              "password": "Hasło konta eBOK."
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "Tego konta nie ma już w integracji."
+        },
+        "error": {
+          "ebok_invalid_auth": "eBOK nie przyjął e-maila albo hasła. Jeśli logujesz się przez ORLEN ID, zacznij od nowa i wybierz konto ORLEN ID.",
+          "locked": "Za dużo prób logowania. Orlen blokuje logowanie na 5 minut.",
+          "cannot_connect": "Brak połączenia z Orlen. Spróbuj za chwilę.",
+          "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
+          "ebok_code": "eBOK odpowiedział błędem.",
+          "unknown": "Nieoczekiwany błąd."
         }
       }
     },

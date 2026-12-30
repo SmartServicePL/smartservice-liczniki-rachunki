@@ -1,7 +1,7 @@
 """One Orlen account: the token of eBOK kept alive, and the data.
 
-The token of eBOK slides with every answered call. A new login always needs an SMS
-code from the person, so this module never logs in by itself: it keeps the token
+The token of eBOK slides with every answered call. A new login is always made by the
+person (ORLEN ID needs an SMS code), so this module never logs in by itself: it keeps the token
 alive with the lightest call, and when eBOK refuses the token (or there is none)
 ``TokenRejected`` goes to the person (the login repair).
 
@@ -38,6 +38,7 @@ class OrlenAccount:
         username: str,
         password: str,
         zone: tzinfo,
+        orlen_id: bool = True,
     ) -> None:
         self._session = session
         self._ebok_url = ebok_url
@@ -45,6 +46,8 @@ class OrlenAccount:
         self._username = username
         self._password = password
         self._zone = zone
+        # False: the person logs in with the login of eBOK itself, without a code.
+        self.orlen_id = orlen_id
         self.ebok = EbokClient(session, ebok_url)
         self.measurement = Measurement()
         self._token_since: datetime | None = None

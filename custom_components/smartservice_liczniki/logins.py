@@ -18,7 +18,7 @@ from .const import ZONE
 from .energa.energa24 import Energa24Account, Energa24Login
 from .energa.mojlicznik import MeterAccount
 from .orlen.account import OrlenAccount
-from .orlen.login import OrlenLogin
+from .orlen.login import EbokLogin, OrlenLogin
 
 
 def new_session(hass: HomeAssistant, base_url: str) -> aiohttp.ClientSession:
@@ -28,16 +28,18 @@ def new_session(hass: HomeAssistant, base_url: str) -> aiohttp.ClientSession:
 
 
 class OrlenDriver:
-    """ORLEN ID for eBOK: password, then the SMS code."""
+    """eBOK through ORLEN ID (password, then the SMS code), or with the login of eBOK
+    itself (password only)."""
 
     def __init__(
-        self, hass: HomeAssistant, username: str, device_id: str,
-        session: aiohttp.ClientSession | None = None,
+        self, hass: HomeAssistant, username: str, device_id: str, orlen_id: bool = True,
     ) -> None:
         self.username = username
         self.device_id = device_id
-        self.session = session or new_session(hass, const.ORLEN_EBOK_URL)
-        self.login = OrlenLogin(self.session, const.ORLEN_EBOK_URL, device_id)
+        self.orlen_id = orlen_id
+        self.session = new_session(hass, const.ORLEN_EBOK_URL)
+        login = OrlenLogin if orlen_id else EbokLogin
+        self.login = login(self.session, const.ORLEN_EBOK_URL, device_id)
         self.password = ""
 
     async def start(self, password: str) -> bool:
@@ -55,7 +57,7 @@ class OrlenDriver:
         info = await self.login.fetch_token()
         account = OrlenAccount(
             self.session, const.ORLEN_EBOK_URL, self.device_id, self.username,
-            self.password, ZONE,
+            self.password, ZONE, self.orlen_id,
         )
         account.set_token(info.token, info.expires)
         account.measurement.logins = 1

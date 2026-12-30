@@ -32,6 +32,7 @@ from .const import (
     STORAGE_VERSION,
     ZONE,
 )
+from .cookies import BrowserCookieJar
 from .coordinator import OrlenCoordinator, SupplierCoordinator
 from .coordinator_energa import Energa24Coordinator, MeterCoordinator
 from .energa.energa24 import Energa24Account
@@ -66,6 +67,8 @@ def new_session(hass: HomeAssistant, base_url: str) -> aiohttp.ClientSession:
         unsafe = True  # cookies of an address without a name (the simulated server)
     except ValueError:
         unsafe = False
+    if base_url == const.ORLEN_EBOK_URL:
+        return async_create_clientsession(hass, cookie_jar=BrowserCookieJar())
     # Cookies go back as the browser sends them: never quoted (a session cookie with
     # "/" or "=" in quotes is a different value for the supplier).
     return async_create_clientsession(
@@ -113,6 +116,7 @@ def _supplier(hass: HomeAssistant, entry: ConfigEntry) -> tuple[Any, Any, Any]:
         entry.data[CONF_USERNAME],
         entry.data[CONF_PASSWORD],
         ZONE,
+        bool(entry.data.get(CONF_ORLEN_ID, True)),
     )
     return account, OrlenCoordinator, data_from_store
 

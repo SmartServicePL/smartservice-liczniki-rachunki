@@ -12,6 +12,8 @@ from homeassistant.components.recorder.statistics import get_last_statistics
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
+from .fake_orlen import FakeOrlen
+
 PREFIX = "sensor.gazomierz_0001_"
 ACCOUNT = "sensor.orlen_rachunki_za_gaz_"
 
@@ -61,3 +63,13 @@ async def test_statistics_written(hass: HomeAssistant, loaded: MockConfigEntry) 
 async def test_unload(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     assert await hass.config_entries.async_unload(loaded.entry_id)
     assert loaded.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_the_session_of_orlen_keeps_cookies_as_a_browser(
+    hass: HomeAssistant, orlen: FakeOrlen
+) -> None:
+    from custom_components.smartservice_liczniki import const, new_session
+    from custom_components.smartservice_liczniki.cookies import BrowserCookieJar
+
+    assert isinstance(new_session(hass, const.ORLEN_EBOK_URL).cookie_jar, BrowserCookieJar)
+    assert not isinstance(new_session(hass, const.ENERGA24_URL).cookie_jar, BrowserCookieJar)

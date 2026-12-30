@@ -8,6 +8,7 @@ import aiohttp
 import pytest
 
 from custom_components.smartservice_liczniki.const import ZONE
+from custom_components.smartservice_liczniki.cookies import BrowserCookieJar
 from custom_components.smartservice_liczniki.orlen import ebok
 from custom_components.smartservice_liczniki.orlen.account import OrlenAccount
 from custom_components.smartservice_liczniki.orlen.errors import TokenRejected
@@ -27,7 +28,7 @@ def account(http: aiohttp.ClientSession, orlen: FakeOrlen) -> OrlenAccount:
 
 
 def session() -> aiohttp.ClientSession:
-    return aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True, quote_cookie=False))
+    return aiohttp.ClientSession(cookie_jar=BrowserCookieJar())
 
 
 async def test_all_pages_of_readings(orlen: FakeOrlen, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -30,14 +30,14 @@ English description: [README.en.md](README.en.md).
 
 ## Logowanie do Orlen
 
-Kreator prowadzi krok po kroku: Orlen – Gaz (e-mail i hasło konta ORLEN ID, kod SMS, jeśli Orlen go wyśle) → Energa24 → Mój Licznik.
+Kreator prowadzi krok po kroku: Orlen – Gaz (konto ORLEN ID: e-mail, hasło i kod SMS, jeśli Orlen go wyśle; albo login i hasło eBOK, bez kodu) → Energa24 → Mój Licznik.
 
 - Hasło zostaje tylko w Twoim Home Assistant.
 - Integracja ma stały identyfikator urządzenia, więc Orlen pamięta je i nie prosi o SMS przy każdym logowaniu.
-- Nowe logowanie do Orlen zawsze wymaga kodu SMS, dlatego integracja nigdy nie loguje się sama. Sesję podtrzymuje jedno lekkie zapytanie co 5 minut (bez pobierania danych, 12 małych zapytań na godzinę). Po 3 kolejnych błędach przerwa rośnie do 30 minut, ale następna próba zawsze przychodzi przed wygaśnięciem tokenu.
+- Nowe logowanie przez ORLEN ID wymaga kodu SMS. Integracja nigdy nie loguje się do Orlen sama, także loginem eBOK. Sesję podtrzymuje jedno lekkie zapytanie co 5 minut (bez pobierania danych, 12 małych zapytań na godzinę). Po 3 kolejnych błędach przerwa rośnie do 30 minut, ale następna próba zawsze przychodzi przed wygaśnięciem tokenu.
 - Restart Home Assistant i aktualizacja nie zrywają sesji: token, ciasteczka i dane są zapisywane przy zatrzymaniu, a po starcie sesja jest odnawiana od razu.
 - Pełne pobranie odczytów i rachunków raz na dobę, o stałej dla domu minucie między 1:00 a 5:00, oraz zaraz po kreatorze i po ponownym zalogowaniu. Nieudane pobranie jest ponawiane po godzinie, najwyżej 3 razy tej doby.
-- Gdy sesja jednak wygaśnie (np. długa przerwa internetu), od razu pojawia się naprawa „Zaloguj się ponownie” (w Smart Service HA → Integracje i w **Ustawienia → Naprawy**): logujesz się w niej ponownie (hasło, potem kod SMS). Do tego czasu integracja sama się nie loguje, także po restarcie, a captchy nigdy nie obchodzi (eBOK blokuje konto po kilku nieudanych logowaniach).
+- Gdy sesja jednak wygaśnie (np. długa przerwa internetu), od razu pojawia się naprawa „Zaloguj się ponownie” (w Smart Service HA → Integracje i w **Ustawienia → Naprawy**): logujesz się w niej ponownie (hasło, a przy ORLEN ID potem kod SMS). Do tego czasu integracja sama się nie loguje, także po restarcie, a captchy nigdy nie obchodzi (eBOK blokuje konto po kilku nieudanych logowaniach).
 - Blokada po zbyt wielu próbach (5 minut) jest widoczna w **Naprawach** i znika sama.
 - Gdy Orlen zmieni stronę logowania, integracja zgłosi to w **Naprawach** zamiast cicho przestać działać.
 

@@ -6,6 +6,7 @@
         "description": "Step 1 of 3 – Orlen – Gas: gas meter readings and gas bills from eBOK myORLEN. You can skip every step.",
         "menu_options": {
           "orlen": "Log in with the ORLEN ID account",
+          "orlen_konto": "Log in with the eBOK login (e-mail and password)",
           "pomin_orlen": "Skip – no gas from Orlen"
         }
       },
@@ -19,6 +20,18 @@
         "data_description": {
           "username": "E-mail of the ORLEN ID account.",
           "password": "Password of the ORLEN ID account."
+        }
+      },
+      "orlen_konto": {
+        "title": "Orlen – eBOK login",
+        "description": "Log in with the e-mail and password of eBOK myORLEN, without ORLEN ID. The password stays only in your Home Assistant.",
+        "data": {
+          "username": "E-mail",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "The e-mail of the eBOK account.",
+          "password": "The password of the eBOK account."
         }
       },
       "kod": {
@@ -115,11 +128,13 @@
     },
     "error": {
       "invalid_auth": "Orlen refused the e-mail or the password.",
+      "ebok_invalid_auth": "eBOK did not accept the e-mail or the password. If you log in with ORLEN ID, start again and choose the ORLEN ID account.",
       "invalid_code": "Orlen refused the code. Check the SMS and enter it again.",
       "code_required": "Orlen asks for an SMS code – log in again.",
       "locked": "Too many login attempts. Orlen locks logins for 5 minutes.",
       "page_changed": "Orlen changed its login page. The integration needs an update.",
       "cannot_connect": "No connection to Orlen. Try again in a moment.",
+      "orlen_no_session": "Orlen accepted the login but did not open the account. Try again or choose the eBOK login.",
       "token_rejected": "The Orlen session expired - log in again.",
       "ebok_code": "eBOK answered with an error.",
       "unknown": "Unexpected error.",
@@ -198,6 +213,9 @@
     "invalid_auth": {
       "message": "Orlen refused the e-mail or the password."
     },
+    "ebok_invalid_auth": {
+      "message": "eBOK did not accept the e-mail or the password. If you log in with ORLEN ID, start again and choose the ORLEN ID account."
+    },
     "invalid_code": {
       "message": "Orlen refused the code. Check the SMS and enter it again."
     },
@@ -212,6 +230,9 @@
     },
     "cannot_connect": {
       "message": "No connection to Orlen. Try again in a moment."
+    },
+    "orlen_no_session": {
+      "message": "Orlen accepted the login but did not open the account. Try again or choose the eBOK login."
     },
     "token_rejected": {
       "message": "The Orlen session expired - log in again."
@@ -341,6 +362,7 @@
           "locked": "Too many login attempts. Orlen locks logins for 5 minutes.",
           "page_changed": "Orlen changed its login page. The integration needs an update.",
           "cannot_connect": "No connection to Orlen. Try again in a moment.",
+          "orlen_no_session": "Orlen accepted the login but did not open the account. Try again.",
           "token_rejected": "The Orlen session expired - log in again.",
           "ebok_code": "eBOK answered with an error.",
           "unknown": "Unexpected error.",
@@ -385,11 +407,40 @@
           "locked": "Too many login attempts. Orlen locks logins for 5 minutes.",
           "page_changed": "Orlen changed its login page. The integration needs an update.",
           "cannot_connect": "No connection to Orlen. Try again in a moment.",
+          "orlen_no_session": "Orlen accepted the login but did not open the account. Try again.",
           "token_rejected": "The Orlen session expired - log in again.",
           "ebok_code": "eBOK answered with an error.",
           "unknown": "Unexpected error.",
           "orlen_not_linked": "This ORLEN ID account has no access to myORLEN yet. Log in with it once at ebok.myorlen.pl and finish linking or activating the account, then log in here.",
           "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
+        }
+      }
+    },
+    "relogin_ebok": {
+      "title": "Orlen: log in again",
+      "fix_flow": {
+        "step": {
+          "haslo": {
+            "title": "Log in again",
+            "description": "{przyczyna}Orlen ended the session of the account {username}. Enter the eBOK password.",
+            "data": {
+              "password": "Password"
+            },
+            "data_description": {
+              "password": "The password of the eBOK account."
+            }
+          }
+        },
+        "abort": {
+          "entry_gone": "This account is no longer in the integration."
+        },
+        "error": {
+          "ebok_invalid_auth": "eBOK did not accept the e-mail or the password. If you log in with ORLEN ID, start again and choose the ORLEN ID account.",
+          "locked": "Too many login attempts. Orlen locks logins for 5 minutes.",
+          "cannot_connect": "No connection to Orlen. Try again in a moment.",
+          "token_rejected": "The Orlen session expired - log in again.",
+          "ebok_code": "eBOK answered with an error.",
+          "unknown": "Unexpected error."
         }
       }
     },

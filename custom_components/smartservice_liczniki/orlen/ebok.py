@@ -8,6 +8,7 @@ from typing import Any
 import aiohttp
 
 from ..const import INVOICES_PAGE_SIZE, MAX_PAGES, ORLEN_API_VERSION, READINGS_PAGE_SIZE
+from .browser import USER_AGENT
 from .errors import CannotConnect, EbokCodeError, LockedOut, TokenRejected
 from .login import LOCKED_CODE, TIMEOUT, parse_utc
 
@@ -44,7 +45,8 @@ class EbokClient:
                 f"{self._ebok}{path}",
                 params={key: _query_value(value) for key, value in query.items()},
                 json=body,
-                headers={"AuthToken": self.token},
+                # The same browser as at the login (browser.py).
+                headers={"AuthToken": self.token, "User-Agent": USER_AGENT},
                 timeout=TIMEOUT,
             ) as resp:
                 if resp.status in (401, 403):

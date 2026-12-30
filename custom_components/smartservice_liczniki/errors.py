@@ -21,10 +21,22 @@ class CannotConnect(OrlenError):
     key = "cannot_connect"
 
 
+class NoSession(CannotConnect):
+    """eBOK answered, but it has no session after a login that ORLEN ID accepted."""
+
+    key = "orlen_no_session"
+
+
 class InvalidAuth(OrlenError):
     """ORLEN ID refused the e-mail or the password."""
 
     key = "invalid_auth"
+
+
+class EbokInvalidAuth(InvalidAuth):
+    """eBOK refused the e-mail or the password of its own login."""
+
+    key = "ebok_invalid_auth"
 
 
 class InvalidCode(OrlenError):

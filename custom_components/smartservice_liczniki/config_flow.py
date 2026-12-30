@@ -1,6 +1,7 @@
 """The wizard: one step for every supplier, each can be skipped.
 
-1. Orlen - Gaz: e-mail and password of ORLEN ID, then the SMS code.
+1. Orlen - Gaz: e-mail and password of ORLEN ID, then the SMS code; or the login of
+   eBOK itself (no code).
 2. Energa24 (bills for electricity): right after the gas login the wizard checks in
    the same session whether the account of Energa24 is linked with ORLEN ID. Linked:
    no second login. Not linked: the person logs in with the account of Energa24 (or
@@ -105,6 +106,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         self._device_id = ""
         self._chosen: list[Chosen] = []
         self._orlen: OrlenDriver | None = None
+        self._orlen_id = True
         self._energa: Energa24Driver | None = None
         self._why = ""
 
@@ -166,7 +168,9 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
     # -- 1. Orlen - Gaz -----------------------------------------------------------------
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="user", menu_options=["orlen", "pomin_orlen"])
+        return self.async_show_menu(
+            step_id="user", menu_options=["orlen", "orlen_konto", "pomin_orlen"]
+        )
 
     async def async_step_pomin_orlen(
         self, user_input: dict[str, Any] | None = None
@@ -174,6 +178,17 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_energa24()
 
     async def async_step_orlen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._orlen_login(True, user_input)
+
+    async def async_step_orlen_konto(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self._orlen_login(False, user_input)
+
+    async def _orlen_login(
+        self, orlen_id: bool, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        self._orlen_id = orlen_id
         errors: dict[str, str] = {}
         if user_input is not None:
             self._username = user_input[CONF_USERNAME].strip()
@@ -181,7 +196,9 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "already_configured"
             else:
                 self._device_id = uuid.uuid4().hex
-                self._orlen = OrlenDriver(self.hass, self._username, self._device_id)
+                self._orlen = OrlenDriver(
+                    self.hass, self._username, self._device_id, orlen_id=orlen_id
+                )
                 result = await self._password(
                     self._orlen, user_input[CONF_PASSWORD], errors, "kod"
                 )
@@ -193,7 +210,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def _orlen_form(self, errors: dict[str, str]) -> ConfigFlowResult:
         return self.async_show_form(
-            step_id="orlen",
+            step_id="orlen" if self._orlen_id else "orlen_konto",
             data_schema=self.add_suggested_values_to_schema(
                 LOGIN_SCHEMA, {CONF_USERNAME: self._username}
             ),
@@ -224,6 +241,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_USERNAME: self._username,
             CONF_PASSWORD: self._orlen.password,
             CONF_DEVICE_ID: self._device_id,
+            CONF_ORLEN_ID: self._orlen_id,
         }
         if self.source == "reauth":
             try:
@@ -243,7 +261,8 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_energa24(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        if self._orlen is None or not self._chosen:
+        # Without a login through ORLEN ID there is no single sign-on to check.
+        if self._orlen is None or not self._orlen_id or not self._chosen:
             self._why = ""
             return self.async_show_menu(
                 step_id="energa24",
@@ -505,6 +524,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         self._username = entry_data[CONF_USERNAME]
         self._device_id = entry_data[CONF_DEVICE_ID]
+        self._orlen_id = bool(entry_data.get(CONF_ORLEN_ID, True))
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -514,7 +534,9 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             await self.async_set_unique_id(unique_id(PROVIDER_ORLEN, self._username))
             self._abort_if_unique_id_mismatch()
-            self._orlen = OrlenDriver(self.hass, self._username, self._device_id)
+            self._orlen = OrlenDriver(
+                self.hass, self._username, self._device_id, orlen_id=self._orlen_id
+            )
             result = await self._password(self._orlen, user_input[CONF_PASSWORD], errors, "kod")
             if result is True:
                 done = await self._orlen_done(errors)

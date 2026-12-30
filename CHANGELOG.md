@@ -3,10 +3,13 @@
 ## 1.0.6
 
 - Logowanie Orlen: gdy konto ORLEN ID nie jest połączone z myORLEN albo nie jest aktywne, okno mówi to wprost i podaje, co zrobić. Wcześniej pokazywało „Brak połączenia z Orlen”.
+- Logowanie przez ORLEN ID wygląda dla Orlen tak jak w przeglądarce, a ciasteczka sesji wracają dokładnie takie, jakie wysłał serwer. Wcześniej część mogła zginąć albo wrócić zmieniona.
+- Druga droga logowania do gazu: login i hasło eBOK, bez kodu SMS. Wybór jest w pierwszym kroku kreatora.
+- Gdy Orlen przyjmie logowanie, ale nie otworzy konta, okno mówi to wprost zamiast „Brak połączenia z Orlen”.
 - Usunięty stary adres sesji eBOK, którego Orlen już nie ma. Zasłaniał prawdziwą odpowiedź.
-- W logu Home Assistant przy nieudanym logowaniu: kolejne kroki po ostatnim formularzu (adres bez parametrów, status, same nazwy parametrów i ciasteczek), bez wartości, hasła i kodu.
+- W logu Home Assistant przy nieudanym logowaniu: kolejne kroki (adres bez parametrów, status, same nazwy parametrów i ciasteczek), bez wartości, hasła i kodu.
 
-(EN) Orlen login: when the ORLEN ID account is not linked with myORLEN or not active, the window says so and what to do, instead of "No connection to Orlen"; the old eBOK session address that no longer exists is gone (it hid the real answer); the Home Assistant log of a failed login gets the steps after the last form (address without its query, status, names of parameters and cookies only), without values, the password or the code.
+(EN) Orlen login: when the ORLEN ID account is not linked with myORLEN or not active, the window says so and what to do, instead of "No connection to Orlen"; the login through ORLEN ID looks to Orlen as in a browser and the session cookies go back exactly as the server set them (some could be lost or changed before); a second way to log in for the gas: the eBOK login and password, without an SMS code; when Orlen accepts the login but does not open the account, the window says so; the old eBOK session address that no longer exists is gone (it hid the real answer); the Home Assistant log of a failed login gets the steps (address without its query, status, names of parameters and cookies only), without values, the password or the code.
 
 ## 1.0.5
 

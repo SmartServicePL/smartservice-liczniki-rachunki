@@ -40,6 +40,14 @@ CODE_PAGE = """<html><body><div id="kc-content">
 <input name="login" type="submit" value="Dalej"/>
 </form>{error}</div></body></html>"""
 
+OFFER_PAGE = """<html><body><div id="kc-content">
+<form id="kc-2fa-offer" method="post"
+ action="/realms/oid/login-actions/required-action?session_code=s3&amp;execution=offer">
+<input type="hidden" name="offer" value="sms"/>
+<input name="ENABLE_2FA" type="submit" value="Wlacz"/>
+<input name="CANCEL_2FA" type="submit" value="Pomin"/>
+</form></div></body></html>"""
+
 CAPTCHA = '<div class="g-recaptcha" data-sitekey="test-key"></div>'
 
 UNKNOWN_PAGE = "<html><body><p>Nowy wygląd strony logowania.</p></body></html>"
@@ -129,6 +137,17 @@ class FakeOrlen:
     token_outages: int = 0
     # Where eBOK sends the browser after ORLEN ID; other than /home: without a session.
     landing: str = "/home"
+    # How the callback replaces a session cookie from before the login: as eBOK may do it.
+    old_session: tuple[str, ...] = ()
+    session_format: str = "{}"
+    # ORLEN ID offers a second login step after the password.
+    offer: bool = False
+    offer_answers: list[dict[str, str]] = field(default_factory=list)
+    # The login of eBOK itself: a ``Code`` it answers with; calls it got.
+    ebok_code: int = 0
+    ebok_logins: list[dict[str, Any]] = field(default_factory=list)
+    # Requests that did not look like the ones of a browser (method, path, what).
+    not_browser: list[str] = field(default_factory=list)
     # The page of eBOK was opened before the login began.
     page_opened: bool = False
     begun_from_page: list[bool] = field(default_factory=list)
@@ -182,11 +201,29 @@ class FakeOrlen:
         if self.landing != "/home":
             raise web.HTTPFound(self.landing)
         # A session value as eBOK gives it (base64): "/" and "=" must come back unquoted.
-        session = secrets.token_hex(8) + "/a+b=="
+        session = self.session_format.format(secrets.token_hex(8) + "/a+b==")
         self.sessions.add(session)
         response = web.HTTPFound("/home")
-        response.set_cookie("ebok_session", session)
+        for header in self.old_session:
+            response.headers.add("Set-Cookie", header)
+        response.headers.add("Set-Cookie", f"ebok_session={session}; path=/; HttpOnly")
         raise response
+
+    async def ebok_login(self, request: web.Request) -> web.Response:
+        """The login of eBOK itself: the token at once, no code."""
+
+        assert request.query["api-version"] == "3.0"
+        body = await request.json()
+        self.ebok_logins.append(body)
+        assert body["DeviceId"] == request.cookies.get("pgnig-ebok-device-token")
+        if self.ebok_code:
+            return web.json_response({"Code": self.ebok_code, "Message": "x"})
+        if (body["identificator"], body["accessPin"]) != (USERNAME, PASSWORD):
+            return web.Response(status=401)
+        token = secrets.token_hex(16)
+        self.tokens[token] = datetime.now(UTC) + TOKEN_LIFETIME
+        self._token = token
+        return self._envelope(Token=token, AutomaticLoginToken="", NewUser=False)
 
     async def home(self, request: web.Request) -> web.Response:
         """Any address eBOK does not know is its page too (HTTP 200)."""
@@ -339,6 +376,15 @@ class FakeOrlen:
             self.sms_sent += 1
             return web.Response(text=CODE_PAGE.format(field=self.code_field, error=""),
                                 content_type="text/html")
+        if self.offer:
+            return web.Response(text=OFFER_PAGE, content_type="text/html")
+        return self._logged_in()
+
+    async def answer_offer(self, request: web.Request) -> web.Response:
+        form = await request.post()
+        self.offer_answers.append({key: str(value) for key, value in form.items()})
+        if "CANCEL_2FA" not in form:
+            return web.Response(text=UNKNOWN_PAGE, content_type="text/html")
         return self._logged_in()
 
     def _logged_in(self) -> web.Response:
@@ -350,9 +396,39 @@ class FakeOrlen:
         response.set_cookie("KEYCLOAK_IDENTITY", identity, path="/realms/oid/")
         raise response
 
+    def _look(self, request: web.Request) -> None:
+        """What a browser always sends with a page and a call of the login."""
+
+        if not request.path.startswith(("/auth/", "/realms/")) and request.path not in (
+            "/", "/home"
+        ):
+            return
+        sent = request.headers
+        call = request.path.startswith(("/auth/get-", "/auth/login", "/auth/oid/init"))
+        first = request.path == "/" and request.method == "GET" and not self.page_opened
+        checks = {
+            "User-Agent": "Mozilla/5.0" in sent.get("User-Agent", ""),
+            "Accept-Language": sent.get("Accept-Language", "").startswith("pl"),
+            "Accept": sent.get("Accept", "").startswith(
+                "application/json" if call else "text/html"
+            ),
+            "Sec-Fetch-Mode": sent.get("Sec-Fetch-Mode") == ("cors" if call else "navigate"),
+            "Referer": first or sent.get("Referer", "").startswith(self.base),
+            "Origin": request.method != "POST" or sent.get("Origin") == self.base,
+        }
+        self.not_browser += [
+            f"{request.method} {request.path} {name}" for name, good in checks.items() if not good
+        ]
+
     def app(self) -> web.Application:
-        app = web.Application()
+        @web.middleware
+        async def browser(request: web.Request, handler: Any) -> web.StreamResponse:
+            self._look(request)
+            return await handler(request)
+
+        app = web.Application(middlewares=[browser])
         app.router.add_post("/auth/oid/init-login", self.init_login)
+        app.router.add_post("/auth/login-v3", self.ebok_login)
         app.router.add_get("/auth/oid/callback", self.callback)
         app.router.add_get("/auth/get-auth-token-v2", self.get_token)
         app.router.add_get("/", self.home)
@@ -364,5 +440,6 @@ class FakeOrlen:
         app.router.add_post("/crm/add-ppg-reading-v2", self.add_reading)
         app.router.add_get("/realms/oid/protocol/openid-connect/auth", self.auth)
         app.router.add_post("/realms/oid/login-actions/authenticate", self.authenticate)
+        app.router.add_post("/realms/oid/login-actions/required-action", self.answer_offer)
         app.router.add_get("/{unknown:.*}", self.home)
         return app
