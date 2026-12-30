@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..errors import (
+    AccountNotLinked,
     CannotConnect,
     CaptchaRequired,
     CodeRequired,
@@ -17,6 +18,7 @@ from ..errors import (
 )
 
 __all__ = [
+    "AccountNotLinked",
     "CannotConnect",
     "CaptchaRequired",
     "CodeRequired",

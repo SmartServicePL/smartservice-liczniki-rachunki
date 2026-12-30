@@ -57,6 +57,13 @@ class PageChanged(OrlenError):
     key = "page_changed"
 
 
+class AccountNotLinked(OrlenError):
+    """ORLEN ID let the person in, but no myORLEN account is linked with it (or the account
+    is not activated yet) - only the person can finish it on the page of eBOK."""
+
+    key = "orlen_not_linked"
+
+
 class TokenRejected(OrlenError):
     """The eBOK token is no longer valid - a new login is needed."""
 

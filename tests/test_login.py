@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+
 import aiohttp
 import pytest
+from yarl import URL
 
+from custom_components.smartservice_liczniki.formlogin import describe_step
 from custom_components.smartservice_liczniki.orlen.errors import (
+    AccountNotLinked,
     CannotConnect,
     InvalidAuth,
     InvalidCode,
@@ -129,14 +134,6 @@ async def test_token_is_asked_from_the_home_page_with_json(orlen: FakeOrlen) -> 
     assert orlen.token_calls == ["/auth/get-auth-token-v2"]
 
 
-async def test_refused_current_call_asks_the_older_one(orlen: FakeOrlen) -> None:
-    orlen.v2_refused = True
-    async with session() as http:
-        token = await (await _logged_in(http, orlen)).fetch_token()
-    assert token.token
-    assert orlen.token_calls == ["/auth/get-auth-token-v2", "/auth/get-auth-token"]
-
-
 async def test_no_session_is_described_without_content(orlen: FakeOrlen) -> None:
     async with session() as http:
         login = await _logged_in(http, orlen)
@@ -144,10 +141,10 @@ async def test_no_session_is_described_without_content(orlen: FakeOrlen) -> None
         with pytest.raises(CannotConnect) as refused:
             await login.fetch_token()
     text = str(refused.value)
-    assert text.startswith("no session: HTTP 401 /auth/get-auth-token ")
+    assert text.startswith("no session: HTTP 401 /auth/get-auth-token-v2 ")
     assert "0 B, empty" in text
     assert DEVICE not in text and CODE not in text and "?" not in text
-    assert orlen.token_calls == ["/auth/get-auth-token-v2", "/auth/get-auth-token"]
+    assert orlen.token_calls == ["/auth/get-auth-token-v2"]
 
 
 async def test_quoted_session_cookie_is_not_a_session(orlen: FakeOrlen) -> None:
@@ -166,3 +163,87 @@ def test_answers_are_described_by_shape_only() -> None:
         200, "/p", "application/json", b'{"Token":"x","Code":0}', {"Token": "x", "Code": 0}
     ) == "HTTP 200 /p application/json 22 B, keys Code,Token"
     assert describe(200, "/p", "", b'"x"', "x") == "HTTP 200 /p - 3 B, str"
+
+
+# -- the end of a login outside the account -------------------------------------------
+
+
+async def test_the_page_of_ebok_is_opened_before_the_login(orlen: FakeOrlen) -> None:
+    async with session() as http:
+        await _logged_in(http, orlen)
+    assert orlen.begun_from_page == [True]
+
+
+@pytest.mark.parametrize("landing", [
+    "/?show=modal",
+    "/aktywuj-oid/?state=tajny-stan",
+    "/aktywuj-oid?state=tajny-stan",
+    "/?action=login&connect=true&email=test%40example.com&state=tajny-stan",
+    "/?action=login&error=1",
+    "/?error=1006",
+    "/?error=1700",
+    "/?error=1701",
+])
+async def test_an_account_not_linked_has_its_own_failure(orlen: FakeOrlen, landing: str) -> None:
+    orlen.landing = landing
+    async with session() as http:
+        login = await _logged_in(http, orlen)
+        with pytest.raises(AccountNotLinked) as refused:
+            await login.fetch_token()
+    assert refused.value.key == "orlen_not_linked"
+    assert str(refused.value).startswith("no session: HTTP 401 /auth/get-auth-token-v2 ")
+
+
+@pytest.mark.parametrize("landing", ["/?error=1", "/", "/kontakt"])
+async def test_another_end_without_a_session_is_not_called_so(
+    orlen: FakeOrlen, landing: str
+) -> None:
+    orlen.landing = landing
+    async with session() as http:
+        login = await _logged_in(http, orlen)
+        with pytest.raises(CannotConnect, match=r"^no session: HTTP 401 /auth/get-auth-token-v2 "):
+            await login.fetch_token()
+
+
+async def test_the_log_has_the_steps_after_the_code_and_no_value(
+    orlen: FakeOrlen, caplog: pytest.LogCaptureFixture
+) -> None:
+    orlen.landing = "/?action=login&connect=true&email=test%40example.com&state=tajny-stan"
+    with caplog.at_level(logging.WARNING):
+        async with session() as http:
+            login = await _logged_in(http, orlen)
+            with pytest.raises(AccountNotLinked):
+                await login.fetch_token()
+    lines = [r.getMessage() for r in caplog.records if "steps after" in r.getMessage()]
+    assert lines == [
+        "Login: steps after the last form - "
+        "POST 127.0.0.1/realms/oid/login-actions/authenticate 302"
+        " params execution,session_code,tab_id cookies KEYCLOAK_IDENTITY; "
+        "GET 127.0.0.1/auth/oid/callback 302 params code,state; "
+        "GET 127.0.0.1/ 200 params action,connect,email,state; "
+        "GET 127.0.0.1/home 200"
+    ]
+    for secret in (CODE, PASSWORD, USERNAME, "example", DEVICE, "tajny", "c1", "st1"):
+        assert secret not in lines[0]
+    assert not any(identity in lines[0] for identity in orlen.identities)
+
+
+async def test_a_good_login_leaves_no_steps_in_the_log(
+    orlen: FakeOrlen, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with session() as http:
+        login = await _logged_in(http, orlen)
+        assert (await login.fetch_token()).token
+    assert login.trail and "steps after" not in caplog.text
+
+
+def test_a_code_in_a_path_or_a_name_is_hidden() -> None:
+    url = URL("https://ebok.example/aktywacja/9f3kD82hs71kQ?5f0c9d1e77=1&state=x")
+    step = describe_step("GET", url, 302, [
+        "ebok_session=tajne; path=/",
+        ".AspNetCore.OpenIdConnect.Nonce.CfDJ8Kq3vZr9XwYtB2mN7pLsD4fG6hJ=N; path=/",
+    ])
+    assert step == (
+        "GET ebok.example/aktywacja/… 302 params state,…"
+        " cookies .AspNetCore.OpenIdConnect.Nonce.…,ebok_session"
+    )

@@ -8,9 +8,16 @@ The pages of ORLEN ID are read as forms (formlogin.py).
 
 Like the browser, the token is asked for from the eBOK home page (``/home``, with its
 address as the referrer and JSON accepted). Without a session eBOK answers the token
-call with HTTP 401 and an empty body: the older ``/auth/get-auth-token`` is then
-asked once more. The log gets the status, the content type, the length and the key
-names of each answer, never its content.
+call with HTTP 401 and an empty body. The older ``/auth/get-auth-token`` is gone: eBOK
+answers any unknown address with its HTML page and HTTP 200, so it is never asked.
+The log gets the status, the content type, the length and the key names of each
+answer, never its content, and the steps after the last form (formlogin.describe_step).
+
+Where eBOK sends the browser after ORLEN ID says why there is no session (the page's own
+script): ``action=login&connect=true`` - an account of this e-mail that is not linked,
+``/aktywuj-oid`` - no active account, ``error`` 1006, 1700, 1701 or ``action=login&error=1``
+- not linked. ``/?show=modal`` is the address this login gives itself for a "lightweight"
+return; the script does nothing with it.
 """
 
 from __future__ import annotations
@@ -18,6 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
+import logging
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -26,15 +34,34 @@ from yarl import URL
 
 from ..const import ORLEN_API_VERSION, ORLEN_DEVICE_COOKIE, ORLEN_DEVICE_NAME
 from ..formlogin import TIMEOUT, Form, FormLogin, has_captcha, parse_forms
-from .errors import CannotConnect, LockedOut, PageChanged
+from .errors import AccountNotLinked, CannotConnect, LockedOut, PageChanged
 
 __all__ = ["TIMEOUT", "Form", "OrlenLogin", "TokenInfo", "has_captcha", "parse_forms", "parse_utc"]
 
+LOGGER = logging.getLogger(__name__)
 LOCKED_CODE = 1025
-# The token of eBOK: the current call first, then the older one of the same session.
-TOKEN_PATHS = ("/auth/get-auth-token-v2", "/auth/get-auth-token")
+TOKEN_PATH = "/auth/get-auth-token-v2"
+# The ``error`` of the return address that the page explains with the account.
+NOT_LINKED_ERRORS = frozenset({"1006", "1700", "1701"})
 NO_SESSION = (401, 403)
 JSON_ACCEPT = "application/json, text/plain, */*"
+
+
+class NoSession(CannotConnect):
+    """eBOK answered, but there is no session after the login."""
+
+
+def not_linked(url: URL) -> bool:
+    """The address after ORLEN ID that means: no myORLEN account linked with it."""
+
+    query = url.query
+    return (
+        url.path.rstrip("/") == "/aktywuj-oid"
+        or query.get("show") == "modal"
+        or query.get("connect") == "true"
+        or query.get("error") in NOT_LINKED_ERRORS
+        or (query.get("action") == "login" and query.get("error") == "1")
+    )
 
 
 def describe(status: int, path: str, content_type: str, body: bytes, data: object) -> str:
@@ -123,17 +150,19 @@ class OrlenLogin(FormLogin):
             data = None
         if status in NO_SESSION or not isinstance(data, dict):
             # Never the content: it may carry a token or a personal detail.
-            raise CannotConnect(
-                ("no session: " if status in NO_SESSION else "answer is not an object: ")
-                + describe(status, path, content_type, body, data)
-            )
+            answer = describe(status, path, content_type, body, data)
+            if status in NO_SESSION:
+                raise NoSession(f"no session: {answer}")
+            raise CannotConnect(f"answer is not an object: {answer}")
         if data.get("Code") == LOCKED_CODE:
             raise LockedOut
         return data
 
     async def _begin(self) -> tuple[URL, str]:
-        """eBOK starts the login and returns the ORLEN ID address."""
+        """eBOK starts the login and returns the ORLEN ID address. Its page is opened
+        first, as in the browser: the login then has the cookies of that page."""
 
+        await self._page("GET", f"{self._ebok}/")
         self._set_device_cookie()
         data = await self._json(
             "POST",
@@ -162,26 +191,37 @@ class OrlenLogin(FormLogin):
         referer = str(final.with_query(None)) if final is not None else f"{self._ebok}/"
         await self._page("GET", f"{self._ebok}/home", headers={"Referer": referer})
 
+    async def submit_code(self, code: str) -> bool:
+        try:
+            return await super().submit_code(code)
+        except (CannotConnect, PageChanged):
+            self._log_steps()
+            raise
+
+    def _log_steps(self) -> None:
+        if self.trail:
+            LOGGER.warning("Login: steps after the last form - %s", "; ".join(self.trail))
+
     async def fetch_token(self) -> TokenInfo:
+        try:
+            return await self._fetch_token()
+        except CannotConnect as err:
+            self._log_steps()
+            final = self.final_url
+            if isinstance(err, NoSession) and final is not None and not_linked(final):
+                raise AccountNotLinked(str(err)) from err
+            raise
+
+    async def _fetch_token(self) -> TokenInfo:
         await self._open_home()
-        refused: CannotConnect | None = None
-        for path in TOKEN_PATHS:
-            try:
-                data = await self._json(
-                    "GET",
-                    f"{self._ebok}{path}",
-                    referer=f"{self._ebok}/home",
-                    params={"deviceId": self._device_id, "api-version": ORLEN_API_VERSION},
-                )
-            except CannotConnect as err:
-                if not str(err).startswith("no session: "):
-                    raise
-                refused = err
-                continue
-            token = data.get("Token")
-            if not isinstance(token, str) or not token:
-                # eBOK's own answer code says why (2: no session after the login).
-                raise CannotConnect(f"no token: Code {data.get('Code')}")
-            return TokenInfo(token, parse_utc(data.get("TokenExpireDateUtc")))
-        assert refused is not None
-        raise refused
+        data = await self._json(
+            "GET",
+            f"{self._ebok}{TOKEN_PATH}",
+            referer=f"{self._ebok}/home",
+            params={"deviceId": self._device_id, "api-version": ORLEN_API_VERSION},
+        )
+        token = data.get("Token")
+        if not isinstance(token, str) or not token:
+            # eBOK's own answer code says why (2: no session after the login).
+            raise NoSession(f"no token: Code {data.get('Code')}")
+        return TokenInfo(token, parse_utc(data.get("TokenExpireDateUtc")))

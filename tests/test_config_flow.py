@@ -174,6 +174,16 @@ async def test_outage_after_the_code_in_reauthentication(
     assert result["reason"] == "reauth_successful"
 
 
+async def test_an_account_not_linked_is_said_so(hass: HomeAssistant, orlen: FakeOrlen) -> None:
+    orlen.landing = "/?show=modal"
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"kod": CODE})
+    # The password again, with what to do - never "no connection".
+    assert result["step_id"] == "orlen"
+    assert result["errors"] == {"base": "orlen_not_linked"}
+
+
 async def test_a_wrong_code_stays_at_the_code(hass: HomeAssistant, orlen: FakeOrlen) -> None:
     result = await start(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)

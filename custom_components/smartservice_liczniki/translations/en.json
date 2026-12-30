@@ -123,6 +123,7 @@
       "token_rejected": "The Orlen session expired - log in again.",
       "ebok_code": "eBOK answered with an error.",
       "unknown": "Unexpected error.",
+      "orlen_not_linked": "This ORLEN ID account has no access to myORLEN yet. Log in with it once at ebok.myorlen.pl and finish linking or activating the account, then log in here.",
       "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration.",
       "already_configured": "This account is already added. Skip this step or enter another account.",
       "e24_cannot_connect": "No connection to Energa24. Try again in a moment.",
@@ -245,6 +246,9 @@
     "confirm_on_page": {
       "message": "Orlen needs an extra confirmation in eBOK."
     },
+    "orlen_not_linked": {
+      "message": "This ORLEN ID account has no access to myORLEN yet. Log in with it once at ebok.myorlen.pl and finish linking or activating the account, then log in here."
+    },
     "captcha": {
       "message": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
     },
@@ -340,6 +344,7 @@
           "token_rejected": "The Orlen session expired - log in again.",
           "ebok_code": "eBOK answered with an error.",
           "unknown": "Unexpected error.",
+          "orlen_not_linked": "This ORLEN ID account has no access to myORLEN yet. Log in with it once at ebok.myorlen.pl and finish linking or activating the account, then log in here.",
           "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
         }
       }
@@ -383,6 +388,7 @@
           "token_rejected": "The Orlen session expired - log in again.",
           "ebok_code": "eBOK answered with an error.",
           "unknown": "Unexpected error.",
+          "orlen_not_linked": "This ORLEN ID account has no access to myORLEN yet. Log in with it once at ebok.myorlen.pl and finish linking or activating the account, then log in here.",
           "captcha": "Orlen shows a captcha - log in once at ebok.myorlen.pl in a browser, then in the integration."
         }
       }

@@ -123,6 +123,7 @@
       "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
       "ebok_code": "eBOK odpowiedział błędem.",
       "unknown": "Nieoczekiwany błąd.",
+      "orlen_not_linked": "To konto ORLEN ID nie ma jeszcze dostępu do myORLEN. Zaloguj się nim raz na ebok.myorlen.pl i dokończ połączenie albo aktywację konta, potem zaloguj się tutaj.",
       "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji.",
       "already_configured": "To konto jest już dodane. Pomiń ten krok albo wpisz inne konto.",
       "e24_cannot_connect": "Brak połączenia z Energa24. Spróbuj za chwilę.",
@@ -245,6 +246,9 @@
     "confirm_on_page": {
       "message": "Orlen wymaga dodatkowego potwierdzenia w eBOK."
     },
+    "orlen_not_linked": {
+      "message": "To konto ORLEN ID nie ma jeszcze dostępu do myORLEN. Zaloguj się nim raz na ebok.myorlen.pl i dokończ połączenie albo aktywację konta, potem zaloguj się tutaj."
+    },
     "captcha": {
       "message": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
     },
@@ -340,6 +344,7 @@
           "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
           "ebok_code": "eBOK odpowiedział błędem.",
           "unknown": "Nieoczekiwany błąd.",
+          "orlen_not_linked": "To konto ORLEN ID nie ma jeszcze dostępu do myORLEN. Zaloguj się nim raz na ebok.myorlen.pl i dokończ połączenie albo aktywację konta, potem zaloguj się tutaj.",
           "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
         }
       }
@@ -383,6 +388,7 @@
           "token_rejected": "Sesja Orlen wygasła – zaloguj się ponownie.",
           "ebok_code": "eBOK odpowiedział błędem.",
           "unknown": "Nieoczekiwany błąd.",
+          "orlen_not_linked": "To konto ORLEN ID nie ma jeszcze dostępu do myORLEN. Zaloguj się nim raz na ebok.myorlen.pl i dokończ połączenie albo aktywację konta, potem zaloguj się tutaj.",
           "captcha": "Orlen pokazuje captchę — zaloguj się raz na ebok.myorlen.pl w przeglądarce, potem w integracji."
         }
       }

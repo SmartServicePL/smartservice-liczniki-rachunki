@@ -1,5 +1,13 @@
 # Lista zmian
 
+## 1.0.6
+
+- Logowanie Orlen: gdy konto ORLEN ID nie jest połączone z myORLEN albo nie jest aktywne, okno mówi to wprost i podaje, co zrobić. Wcześniej pokazywało „Brak połączenia z Orlen”.
+- Usunięty stary adres sesji eBOK, którego Orlen już nie ma. Zasłaniał prawdziwą odpowiedź.
+- W logu Home Assistant przy nieudanym logowaniu: kolejne kroki po ostatnim formularzu (adres bez parametrów, status, same nazwy parametrów i ciasteczek), bez wartości, hasła i kodu.
+
+(EN) Orlen login: when the ORLEN ID account is not linked with myORLEN or not active, the window says so and what to do, instead of "No connection to Orlen"; the old eBOK session address that no longer exists is gone (it hid the real answer); the Home Assistant log of a failed login gets the steps after the last form (address without its query, status, names of parameters and cookies only), without values, the password or the code.
+
 ## 1.0.5
 
 - Logowanie Orlen: po kodzie SMS integracja pobiera sesję eBOK tak jak przeglądarka: ze strony głównej eBOK, z ciasteczkami w niezmienionej postaci. Gdy eBOK odmówi, pyta jeszcze raz starszą drogą.

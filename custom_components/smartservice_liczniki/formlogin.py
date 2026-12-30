@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+import re
 from typing import Any
 from urllib.parse import urljoin
 
@@ -36,6 +37,35 @@ IGNORED_TYPES = frozenset({"hidden", "submit", "button", "checkbox", "radio", "i
 # The challenge widgets of the common captcha services (the visible element, not a script
 # alone). A page with one of them is a captcha: never answered, never bypassed.
 CAPTCHA_MARKERS = ("g-recaptcha", "h-captcha", "cf-turnstile", "frc-captcha")
+
+# A word of an address: letters, then parts of letters or a short number ("login-actions",
+# "get-auth-token-v2", "session_code"). Anything else in a path or a name may be a code.
+PLAIN_WORD = re.compile(r"[A-Za-z]{1,20}(?:[._-](?:[A-Za-z]{1,20}|v?\d{1,2}))*")
+HIDDEN = "…"
+
+
+def _plain(word: str) -> str:
+    return word if not word or PLAIN_WORD.fullmatch(word) else HIDDEN
+
+
+def _cookie_name(header: str) -> str:
+    """The name of a ``Set-Cookie``; a long part of it (a nonce in the name) is hidden."""
+
+    name = header.split("=", 1)[0].strip()
+    return ".".join(part if len(part) <= 24 else HIDDEN for part in name.split("."))
+
+
+def describe_step(method: str, url: URL, status: int, set_cookies: list[str]) -> str:
+    """One step of a login for the log: the host and the path, the names of the parameters
+    and of the cookies it set. Never a value, a code or a token."""
+
+    path = "/".join(_plain(part) for part in url.path.split("/"))
+    text = f"{method} {url.host}{path} {status}"
+    if url.query:
+        text += " params " + ",".join(sorted({_plain(key) for key in url.query}))
+    if set_cookies:
+        text += " cookies " + ",".join(sorted({_cookie_name(c) for c in set_cookies}))
+    return text
 
 
 def has_captcha(html: str) -> bool:
@@ -118,6 +148,8 @@ class FormLogin:
         self.code_requests = 0
         # The address where the login ended (``_done``).
         self.final_url: URL | None = None
+        # The steps since the last form sent by the person (``describe_step``), for the log.
+        self.trail: list[str] = []
 
     @property
     def waiting_code(self) -> bool:
@@ -154,6 +186,11 @@ class FormLogin:
                 async with self._session.request(
                     method, target, timeout=TIMEOUT, allow_redirects=False, **kwargs
                 ) as resp:
+                    self.trail.append(
+                        describe_step(
+                            method, target, resp.status, resp.headers.getall("Set-Cookie", [])
+                        )
+                    )
                     if resp.status >= 500:
                         # The path only: the query of a login carries its codes.
                         raise self.cannot_connect(f"HTTP {resp.status} {target.path}")
@@ -195,6 +232,7 @@ class FormLogin:
         if form is None or form.user_field is None:
             raise self.page_changed("no login form")
         assert form.password_field is not None
+        self.trail = []
         url, html = await self._submit(
             url, form, {form.user_field: username, form.password_field: password}
         )
@@ -208,6 +246,7 @@ class FormLogin:
         page_url, form = self._pending
         self._pending = None
         name = form.visible[0][0]
+        self.trail = []
         url, html = await self._submit(page_url, form, {name: code.strip()})
         return self._after(url, html, InvalidCode)
 

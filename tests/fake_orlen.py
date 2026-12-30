@@ -127,8 +127,11 @@ class FakeOrlen:
     # (an outage between the steps of a login).
     code_outages: int = 0
     token_outages: int = 0
-    # eBOK refuses the current token call (HTTP 401): the older one is asked.
-    v2_refused: bool = False
+    # Where eBOK sends the browser after ORLEN ID; other than /home: without a session.
+    landing: str = "/home"
+    # The page of eBOK was opened before the login began.
+    page_opened: bool = False
+    begun_from_page: list[bool] = field(default_factory=list)
     token_calls: list[str] = field(default_factory=list)
     ppg_calls: int = 0
     # Internal state: every token with its own expiry, moved an hour ahead by every
@@ -165,6 +168,7 @@ class FakeOrlen:
     async def init_login(self, request: web.Request) -> web.Response:
         body = await request.json()
         self.init_logins += 1
+        self.begun_from_page.append(self.page_opened)
         if self.locked:
             return web.json_response({"Code": 1025, "Message": "locked"})
         assert body["DeviceId"] == request.cookies.get("pgnig-ebok-device-token")
@@ -175,6 +179,8 @@ class FakeOrlen:
         )
 
     async def callback(self, request: web.Request) -> web.Response:
+        if self.landing != "/home":
+            raise web.HTTPFound(self.landing)
         # A session value as eBOK gives it (base64): "/" and "=" must come back unquoted.
         session = secrets.token_hex(8) + "/a+b=="
         self.sessions.add(session)
@@ -183,6 +189,9 @@ class FakeOrlen:
         raise response
 
     async def home(self, request: web.Request) -> web.Response:
+        """Any address eBOK does not know is its page too (HTTP 200)."""
+
+        self.page_opened = self.page_opened or request.path == "/"
         return web.Response(text="<html><body>eBOK</body></html>", content_type="text/html")
 
     async def get_token(self, request: web.Request) -> web.Response:
@@ -195,7 +204,7 @@ class FakeOrlen:
             (part.split("=", 1)[1] for part in raw.split("; ") if part.startswith("ebok_session=")),
             None,
         )
-        if session not in self.sessions or (self.v2_refused and request.path.endswith("-v2")):
+        if session not in self.sessions:
             # As eBOK: no session = HTTP 401 with an empty body.
             return web.Response(status=401)
         assert request.headers.get("Accept", "").startswith("application/json")
@@ -346,7 +355,6 @@ class FakeOrlen:
         app.router.add_post("/auth/oid/init-login", self.init_login)
         app.router.add_get("/auth/oid/callback", self.callback)
         app.router.add_get("/auth/get-auth-token-v2", self.get_token)
-        app.router.add_get("/auth/get-auth-token", self.get_token)
         app.router.add_get("/", self.home)
         app.router.add_get("/home", self.home)
         app.router.add_get("/crm/get-ppg-list", self.ppg_list)
@@ -356,4 +364,5 @@ class FakeOrlen:
         app.router.add_post("/crm/add-ppg-reading-v2", self.add_reading)
         app.router.add_get("/realms/oid/protocol/openid-connect/auth", self.auth)
         app.router.add_post("/realms/oid/login-actions/authenticate", self.authenticate)
+        app.router.add_get("/{unknown:.*}", self.home)
         return app
