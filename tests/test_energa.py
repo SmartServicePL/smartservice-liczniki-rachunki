@@ -47,7 +47,7 @@ async def wizard(hass: HomeAssistant) -> dict[str, Any]:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    assert result["menu_options"] == ["orlen", "pomin_orlen"]
+    assert result["menu_options"] == ["orlen", "orlen_konto", "pomin_orlen"]
     return result
 
 
