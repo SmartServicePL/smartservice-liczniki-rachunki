@@ -139,16 +139,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: LicznikiConfigEntry) -> 
         _import_state(account, state)
     coordinator = coordinator_class(hass, entry, account, store)
     entry.runtime_data = coordinator
-    kept = from_store(stored.get("data")) if pending is None and stored else None
+    kept = from_store(stored.get("data")) if stored else None
     if kept is not None:
         coordinator.use_stored(kept, stored.get("statystyki", 1))
-    if kept is not None:
-        # A restart or an update: the session is renewed at once; a failure is named
-        # on the card and tried again in 5 minutes, never sooner. With an open login
-        # repair nothing calls the supplier: the kept data stay, marked as not current.
+        if pending is not None:
+            # After a new login: the full download at once, over the kept data (a
+            # connection cut now does not lose them).
+            coordinator.request_full_refresh()
+        # A restart or an update: the session is renewed at once; a failure leaves the
+        # kept data on the card and is tried again in 5 minutes, never sooner. With an
+        # open login repair nothing calls the supplier and the entities are unavailable.
         await coordinator.async_refresh()
     elif coordinator.stopped is None:
-        # After the wizard or a new login: the full download at once.
+        # After the wizard: the full download at once.
         await coordinator.async_config_entry_first_refresh()
 
     async def save(_event: Event) -> None:

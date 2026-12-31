@@ -16,12 +16,12 @@ from homeassistant.const import UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import LicznikiConfigEntry
 from .const import DOMAIN
 from .coordinator import OrlenCoordinator
 from .coordinator_energa import Energa24Coordinator, MeterCoordinator
+from .entity import KeptDataEntity
 from .orlen.models import Invoice, Meter, OrlenData
 from .sensor_energa import bill_entities, point_entities
 
@@ -208,7 +208,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class AccountSensor(CoordinatorEntity[OrlenCoordinator], SensorEntity):
+class AccountSensor(KeptDataEntity[OrlenCoordinator], SensorEntity):
     _attr_has_entity_name = True
     entity_description: AccountDescription
 
@@ -225,10 +225,10 @@ class AccountSensor(CoordinatorEntity[OrlenCoordinator], SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         build = self.entity_description.attributes
-        return build(self.coordinator.data) if build else None
+        return self._with_fetched(build(self.coordinator.data) if build else None)
 
 
-class MeterSensor(CoordinatorEntity[OrlenCoordinator], SensorEntity):
+class MeterSensor(KeptDataEntity[OrlenCoordinator], SensorEntity):
     _attr_has_entity_name = True
     _unrecorded_attributes = frozenset({HISTORY_ATTRIBUTE})
     entity_description: MeterDescription
@@ -263,4 +263,4 @@ class MeterSensor(CoordinatorEntity[OrlenCoordinator], SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         meter = self._meter()
         build = self.entity_description.attributes
-        return build(meter) if meter and build else None
+        return self._with_fetched(build(meter) if meter and build else None)

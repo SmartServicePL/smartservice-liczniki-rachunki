@@ -14,12 +14,12 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import UnitOfEnergy
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, ZONE
 from .coordinator_energa import Energa24Coordinator, MeterCoordinator
 from .energa.models import BillAccount, MeterPoint
+from .entity import KeptDataEntity
 
 # The days of the last two months on the meter's entity, for programs that draw their
 # own bars; kept out of the recorder (the hours are in the statistics).
@@ -89,7 +89,7 @@ def bill_device(coordinator: Energa24Coordinator, key: str) -> DeviceInfo:
     )
 
 
-class BillSensor(CoordinatorEntity[Energa24Coordinator], SensorEntity):
+class BillSensor(KeptDataEntity[Energa24Coordinator], SensorEntity):
     _attr_has_entity_name = True
     entity_description: BillDescription
 
@@ -118,7 +118,7 @@ class BillSensor(CoordinatorEntity[Energa24Coordinator], SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         account = self._account()
         build = self.entity_description.attributes
-        return build(account) if account and build else None
+        return self._with_fetched(build(account) if account and build else None)
 
 
 def bill_entities(coordinator: Energa24Coordinator) -> list[SensorEntity]:
@@ -203,7 +203,7 @@ POINT_SENSORS = (
 )
 
 
-class PointSensor(CoordinatorEntity[MeterCoordinator], SensorEntity):
+class PointSensor(KeptDataEntity[MeterCoordinator], SensorEntity):
     _attr_has_entity_name = True
     _unrecorded_attributes = frozenset({DAYS_ATTRIBUTE})
     entity_description: PointDescription
@@ -238,7 +238,7 @@ class PointSensor(CoordinatorEntity[MeterCoordinator], SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         point = self._point()
         build = self.entity_description.attributes
-        return build(point) if point and build else None
+        return self._with_fetched(build(point) if point and build else None)
 
 
 def point_entities(coordinator: MeterCoordinator) -> list[SensorEntity]:

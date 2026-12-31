@@ -263,6 +263,8 @@ class Energa24Account:
         self.measurement = Measurement()
         self._token_since: datetime | None = None
         self._relogin_at: datetime | None = None
+        # That login got no answer: nothing was refused, so it is no work for the person.
+        self._relogin_unanswered = False
         self.calls = 0
 
     # -- tokens -------------------------------------------------------------------
@@ -329,8 +331,18 @@ class Energa24Account:
 
         now = _now()
         if self._relogin_at is not None and now - self._relogin_at < RELOGIN_EVERY:
+            if self._relogin_unanswered:
+                raise Energa24CannotConnect("the last login got no answer, the next in an hour")
             raise Energa24SessionEnded("a new login was tried less than an hour ago")
         self._relogin_at = now
+        self._relogin_unanswered = False
+        try:
+            await self._new_session()
+        except Energa24CannotConnect:
+            self._relogin_unanswered = True
+            raise
+
+    async def _new_session(self) -> None:
         login = Energa24Login(self._session, self._base, self.orlen_id)
         if self.orlen_id:
             if await login.check_link() != LINKED:
@@ -516,6 +528,7 @@ class Energa24Account:
             else None,
             "token_since": self._token_since.isoformat() if self._token_since else None,
             "relogin_at": self._relogin_at.isoformat() if self._relogin_at else None,
+            "relogin_unanswered": self._relogin_unanswered,
             "cookies": export_cookies(self._session),
             "measurement": asdict(self.measurement),
         }
@@ -536,6 +549,7 @@ class Energa24Account:
                 )
         self._token_since = _parse(state.get("token_since"))
         self._relogin_at = _parse(state.get("relogin_at"))
+        self._relogin_unanswered = state.get("relogin_unanswered") is True
 
 
 def _parse(value: object) -> datetime | None:

@@ -47,6 +47,7 @@ from .errors import (
     MeterMaintenance,
     MeterNoMeters,
     MeterPageChanged,
+    MeterRefused,
     MeterSessionEnded,
     MeterTooMany,
 )
@@ -184,6 +185,8 @@ class MeterAccount:
         self._server_token: str | None = None
         self._since: datetime | None = None
         self._relogin_at: datetime | None = None
+        # That login got no answer: nothing was refused, so it is no work for the person.
+        self._relogin_unanswered = False
         self.measurement = Measurement()
         self.calls = 0
 
@@ -342,7 +345,7 @@ class MeterAccount:
                 raise MeterCaptcha
             if any(word in reason for word in REFUSALS):
                 raise MeterInvalidAuth
-            raise MeterCannotConnect("the API refused without a reason")
+            raise MeterRefused("the API refused without a reason")
         response = data.get("response") if isinstance(data.get("response"), dict) else {}
         token = data.get("token") or response.get("token")
         self._server_token = token if isinstance(token, str) and token else None
@@ -397,13 +400,20 @@ class MeterAccount:
     async def _login_again(self) -> None:
         now = _now()
         if self._relogin_at is not None and now - self._relogin_at < RELOGIN_EVERY:
+            if self._relogin_unanswered:
+                raise MeterCannotConnect("the last login got no answer, the next in an hour")
             raise MeterSessionEnded("a new login was tried less than an hour ago")
         self._relogin_at = now
+        self._relogin_unanswered = False
         self._session_ended()
         try:
             await self.login()
         except MeterInvalidAuth as err:
             raise MeterSessionEnded("the saved password was refused", "haslo_ml") from err
+        except MeterCannotConnect as err:
+            # A refusal, also an unnamed one, is not repeated every hour.
+            self._relogin_unanswered = not isinstance(err, MeterRefused)
+            raise
 
     def _session_ended(self) -> None:
         if self._since is None:
@@ -652,6 +662,7 @@ class MeterAccount:
             "server_token": self._server_token,
             "since": self._since.isoformat() if self._since else None,
             "relogin_at": self._relogin_at.isoformat() if self._relogin_at else None,
+            "relogin_unanswered": self._relogin_unanswered,
             "cookies": export_cookies(self._session),
             "measurement": asdict(self.measurement),
         }
@@ -666,6 +677,7 @@ class MeterAccount:
         self._server_token = token if isinstance(token, str) and token else None
         self._since = _parse(state.get("since"))
         self._relogin_at = _parse(state.get("relogin_at"))
+        self._relogin_unanswered = state.get("relogin_unanswered") is True
 
 
 def _parse(value: object) -> datetime | None:

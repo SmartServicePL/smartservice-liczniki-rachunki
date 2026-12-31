@@ -7,13 +7,13 @@ from datetime import datetime, timedelta
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import LicznikiConfigEntry
 from .coordinator import OrlenCoordinator
 from .coordinator_energa import Energa24Coordinator
 from .energa.models import Bill
+from .entity import KeptDataEntity
 from .orlen.models import Invoice
 from .sensor import account_device, payment_state
 from .sensor_energa import bill_device, bill_state
@@ -60,7 +60,7 @@ async def async_setup_entry(
     async_add_entities([InvoiceCalendar(coordinator)])  # type: ignore[arg-type]
 
 
-class InvoiceCalendar(CoordinatorEntity[OrlenCoordinator], CalendarEntity):
+class InvoiceCalendar(KeptDataEntity[OrlenCoordinator], CalendarEntity):
     _attr_has_entity_name = True
     _attr_translation_key = "rachunki"
 
@@ -100,7 +100,7 @@ def bill_event(bill: Bill) -> CalendarEvent | None:
     )
 
 
-class BillCalendar(CoordinatorEntity[Energa24Coordinator], CalendarEntity):
+class BillCalendar(KeptDataEntity[Energa24Coordinator], CalendarEntity):
     _attr_has_entity_name = True
     _attr_translation_key = "rachunki_prad"
 

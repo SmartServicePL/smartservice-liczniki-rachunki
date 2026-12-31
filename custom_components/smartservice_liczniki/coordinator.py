@@ -168,6 +168,13 @@ class SupplierCoordinator[D](DataUpdateCoordinator[D]):
             None,
         )
 
+    @property
+    def has_current_data(self) -> bool:
+        """The last data hold through calls without an answer (the next try comes by
+        itself). Not when nothing was downloaded, nor when the person has to log in."""
+
+        return self.data is not None and self.stopped is None
+
     # -- the daily download ------------------------------------------------------
 
     def request_full_refresh(self) -> None:
@@ -262,6 +269,7 @@ class SupplierCoordinator[D](DataUpdateCoordinator[D]):
             # in a browser, then in the repair. Nothing calls the supplier until then.
             self.last_error = err.key
             self.stopped = self.captcha_key
+            self.async_update_listeners()
             self._raise_issue(self.captcha_key, fixable=True)
             await self.async_save_state(self.data)
             raise UpdateFailed(translation_domain=DOMAIN, translation_key=err.key) from err
@@ -302,6 +310,9 @@ class SupplierCoordinator[D](DataUpdateCoordinator[D]):
             self._retry_at = now + FULL_REFRESH_RETRY
         self.update_interval = self._pause(now)
         self._save_later(now)
+        # Home Assistant tells the entities only of the first failure in a row; "yesterday"
+        # is another day after midnight also without an answer.
+        self.async_update_listeners()
 
     async def session_ended(self, cause: str | None = None) -> None:
         """The supplier refused the session: the reason and „Zaloguj ponownie” at once,
@@ -309,6 +320,8 @@ class SupplierCoordinator[D](DataUpdateCoordinator[D]):
 
         self.last_error = TokenRejected.key
         self.stopped = self.relogin_key
+        # Said here: after a failure Home Assistant does not tell the entities of the next.
+        self.async_update_listeners()
         self.cause = cause or self._cause()
         language = "pl" if str(self.hass.config.language).startswith("pl") else "en"
         text = CAUSES[self.cause][language] if self.cause in CAUSES else ""

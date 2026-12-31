@@ -67,6 +67,10 @@ class MeterCannotConnect(CannotConnect):
     key = "ml_cannot_connect"
 
 
+class MeterRefused(MeterCannotConnect):
+    """Mój Licznik answered the login with a refusal, but without a reason it names."""
+
+
 class MeterInvalidAuth(InvalidAuth):
     """Mój Licznik refused the e-mail or the password."""
 
