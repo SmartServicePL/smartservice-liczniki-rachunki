@@ -31,6 +31,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.helpers.translation import async_get_translations
 
 from .const import (
     CONF_DEVICE_ID,
@@ -109,6 +110,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         self._orlen_id = True
         self._energa: Energa24Driver | None = None
         self._why = ""
+        self._meter_username = ""
 
     def _taken(self, provider: str, username: str) -> bool:
         uid = unique_id(provider, username)
@@ -432,10 +434,22 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_mojlicznik(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        return self._meter_menu("")
+
+    def _meter_menu(self, why: str) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="mojlicznik",
             menu_options=["mojlicznik_login", "mojlicznik_bez_konta", "pomin_mojlicznik"],
+            description_placeholders={"przyczyna": why},
         )
+
+    async def _error_text(self, key: str) -> str:
+        """The text of an error, for a menu (a menu shows no ``errors``)."""
+
+        texts = await async_get_translations(
+            self.hass, self.hass.config.language, "config", [DOMAIN]
+        )
+        return texts.get(f"component.{DOMAIN}.config.error.{key}", key)
 
     async def async_step_mojlicznik_bez_konta(
         self, user_input: dict[str, Any] | None = None
@@ -455,10 +469,12 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_mojlicznik_login(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """The login. A failure goes back to the menu of this step with why: a form has no
+        way out, and closing the window would lose the suppliers logged in before."""
+
         errors: dict[str, str] = {}
-        username = ""
         if user_input is not None:
-            username = user_input[CONF_USERNAME].strip()
+            self._meter_username = username = user_input[CONF_USERNAME].strip()
             if self._taken(PROVIDER_MOJLICZNIK, username):
                 errors["base"] = "already_configured"
             else:
@@ -477,12 +493,12 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
                     PROVIDER_MOJLICZNIK, driver, data, errors
                 ):
                     return await self._create()
+            return self._meter_menu(await self._error_text(errors["base"]))
         return self.async_show_form(
             step_id="mojlicznik_login",
             data_schema=self.add_suggested_values_to_schema(
-                LOGIN_SCHEMA, {CONF_USERNAME: username}
+                LOGIN_SCHEMA, {CONF_USERNAME: self._meter_username}
             ),
-            errors=errors,
         )
 
     # -- the entries --------------------------------------------------------------------

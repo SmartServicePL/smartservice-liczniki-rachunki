@@ -7,12 +7,16 @@ The flow follows the public description of the services.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib
 import json
 import secrets
+import socket
+import struct
+import sys
 from typing import Any
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -358,6 +362,47 @@ class FakeMojLicznik:
     chart_calls: list[tuple[str, date]] = field(default_factory=list)
     seen_queries: list[str] = field(default_factory=list)
     devices: set[str] = field(default_factory=set)
+    # Connections cut before the answer: how many of the next requests of "GET SessionStatus",
+    # "POST UserLogin"... The request itself has arrived (a password too).
+    cuts: dict[str, int] = field(default_factory=dict)
+    # "reset" (TCP RST: ClientOSError) or "close" (a plain end: ServerDisconnectedError).
+    cut_with: str = "reset"
+    # Every request with the port of its connection.
+    requests: list[tuple[str, int]] = field(default_factory=list)
+    # The portal sends the browser on after a good login.
+    www_redirects: bool = False
+    # The answer to the login of the API is a redirect (its status) to the maintenance page.
+    login_redirects: int | None = None
+    hangs: str | None = None
+    fails: str | None = None
+
+    @web.middleware
+    async def _connection(self, request: web.Request, handler: Any) -> web.StreamResponse:
+        name = f"{request.method} {request.path.rsplit('/', 1)[-1].removesuffix('.do')}"
+        transport = request.transport
+        assert transport is not None
+        self.requests.append((name, transport.get_extra_info("peername")[1]))
+        if name == self.hangs:
+            await asyncio.sleep(1)
+        if name == self.fails:
+            return web.Response(status=503)
+        if self.cuts.get(name, 0) > 0:
+            self.cuts[name] -= 1
+            await request.read()
+            if self.cut_with == "reset":
+                sock = transport.get_extra_info("socket")._sock
+                sock.setsockopt(
+                    socket.SOL_SOCKET, socket.SO_LINGER,
+                    struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0),
+                )
+            transport.abort()
+            if self.cut_with == "reset" and sys.platform == "win32":
+                sock.close()  # asyncio there would say goodbye (FIN) before closing
+            return web.Response()
+        return await handler(request)
+
+    def count(self, name: str) -> int:
+        return sum(1 for asked, _port in self.requests if asked == name)
 
     def end_sessions(self) -> None:
         self.sessions.clear()
@@ -386,6 +431,10 @@ class FakeMojLicznik:
 
     async def api_login(self, request: web.Request) -> web.Response:
         self._seen(request)
+        if self.login_redirects:
+            return web.Response(
+                status=self.login_redirects, headers={"Location": "/maintenance.html"}
+            )
         if not self.api_takes_post:
             return web.Response(status=405)
         form = await request.post()
@@ -464,6 +513,8 @@ class FakeMojLicznik:
         response = web.Response(
             text=ML_ACCOUNT_PAGE.format(mpc=METER_ID, ppe=PPE), content_type="text/html"
         )
+        if self.www_redirects:
+            response = web.Response(status=302, headers={"Location": "UserAccount.do"})
         self._new_session(response)
         return response
 
@@ -494,7 +545,7 @@ class FakeMojLicznik:
         return web.Response(text="<html>Przerwa</html>", content_type="text/html")
 
     def app(self) -> web.Application:
-        app = web.Application()
+        app = web.Application(middlewares=[self._connection])
         for root in ("/api/dp", "/www/dp"):
             app.router.add_get(f"{root}/apihelper/SessionStatus", self.status)
         app.router.add_post("/api/dp/apihelper/UserLogin", self.api_login)
@@ -505,5 +556,5 @@ class FakeMojLicznik:
         app.router.add_get("/www/dp/UserAccount.do", self.www_account)
         app.router.add_get("/www/dp/UserData.do", self.www_data)
         app.router.add_get("/www/dp/resources/chart", self.www_chart)
-        app.router.add_get("/maintenance.html", self.maintenance_page)
+        app.router.add_route("*", "/maintenance.html", self.maintenance_page)
         return app

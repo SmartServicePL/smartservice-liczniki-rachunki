@@ -98,7 +98,7 @@
       },
       "mojlicznik": {
         "title": "Mój Licznik – electricity",
-        "description": "Step 3 of 3 – electricity hour by hour from Mój Licznik (ENERGA-OPERATOR). Mój Licznik always has its own login.",
+        "description": "Step 3 of 3 – electricity hour by hour from Mój Licznik (ENERGA-OPERATOR). Mój Licznik always has its own login.\n\n{przyczyna}",
         "menu_options": {
           "mojlicznik_login": "Log in with the Mój Licznik account",
           "mojlicznik_bez_konta": "No Mój Licznik account – how to create one?",

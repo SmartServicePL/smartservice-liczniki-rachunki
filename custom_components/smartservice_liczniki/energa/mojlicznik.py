@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta, tzinfo
+import errno
 from html.parser import HTMLParser
 import logging
 from typing import Any
@@ -37,7 +38,7 @@ from ..const import (
     RELOGIN_EVERY,
     USER_AGENT,
 )
-from ..formlogin import TIMEOUT, has_captcha, parse_forms
+from ..formlogin import REDIRECTS, TIMEOUT, has_captcha, parse_forms
 from ..session import Measurement, export_cookies, import_cookies, measurement_from
 from .errors import (
     MeterCannotConnect,
@@ -91,6 +92,17 @@ def chart_hours(
         if known:
             out[moment] = round(sum(known), 5)
     return out, len(out) >= expected
+
+
+def cut_off(err: BaseException) -> bool:
+    """The connection was cut before the answer. Not a time that ran out (the server may
+    still be working on the request), not a certificate that does not fit."""
+
+    if isinstance(err, (TimeoutError, aiohttp.ClientConnectorCertificateError)):
+        return False
+    if isinstance(err, aiohttp.ClientOSError):
+        return err.errno != errno.ETIMEDOUT
+    return isinstance(err, aiohttp.ServerDisconnectedError)
 
 
 class _AccountPage(HTMLParser):
@@ -194,18 +206,65 @@ class MeterAccount:
 
     # -- calls -------------------------------------------------------------------------
 
+    async def _open(
+        self, method: str, url: str, login: bool, **kwargs: Any
+    ) -> aiohttp.ClientResponse:
+        """The answer of the server; a connection cut before it is tried again on a new one
+        (aiohttp drops the broken one). aiohttp itself repeats a GET once, at once; never a
+        POST.
+
+        The login (the password) is sent again too, and this does not lock the account:
+        - only when no answer came at all: any answer - a refused password, a captcha, an
+          error, a redirect - ends the tries, so a password known as wrong is never repeated;
+        - a good password sent again is just one more good login;
+        - a wrong one, when the server had read it before the cut, counts at most three times
+          instead of once, and only after two cuts in a row. The limit of Mój Licznik is not
+          known, so the tries stay this few; the logins with the saved password also stay at
+          one an hour (``_login_again``), and a refused one stops them.
+        """
+
+        pauses: tuple[float, ...] = ()
+        if method == "GET":
+            pauses = const.MOJLICZNIK_RETRY_PAUSES
+        elif login:
+            pauses = const.MOJLICZNIK_LOGIN_RETRY_PAUSES
+        for pause in pauses:
+            try:
+                return await self._session.request(method, url, **kwargs)
+            except aiohttp.ClientError as err:
+                if not cut_off(err):
+                    raise
+                LOGGER.debug(
+                    "Mój Licznik cut the connection (%s %s, %s), next try in %s s",
+                    method, urlsplit(url).path, type(err).__name__, pause,
+                )
+            await asyncio.sleep(pause)
+        return await self._session.request(method, url, **kwargs)
+
     async def _request(
-        self, method: str, url: str, *, want: str = "json", **kwargs: Any
+        self, method: str, url: str, *, want: str = "json", login: bool = False, **kwargs: Any
     ) -> tuple[int, Any, str]:
-        """(status, answer, final address); a JSON answer that is not JSON is ``None``."""
+        """(status, answer, final address); a JSON answer that is not JSON is ``None``.
+
+        ``login``: the POST with the password. Its redirect is followed here: the server has
+        answered, so a cut of the next page must not send the password again."""
 
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json, text/html"}
         await asyncio.sleep(0)
         try:
-            async with self._session.request(
-                method, url, headers=headers, timeout=TIMEOUT, **kwargs
+            if login:
+                kwargs["allow_redirects"] = False
+            async with await self._open(
+                method, url, login, headers=headers, timeout=TIMEOUT, **kwargs
             ) as resp:
                 status, final = resp.status, str(resp.url)
+                location = resp.headers.get("Location") if login else None
+                if location and status in REDIRECTS:
+                    following = urljoin(final, location)
+                    if status in (307, 308):  # the same POST at another address, once
+                        kwargs["allow_redirects"] = True
+                        return await self._request("POST", following, want=want, **kwargs)
+                    return await self._request("GET", following, want=want)
                 if status == 429:
                     raise MeterTooMany("HTTP 429")
                 if status >= 500:
@@ -265,6 +324,7 @@ class MeterAccount:
         status, data, _final = await self._request(
             "POST",
             f"{self._api}/apihelper/UserLogin",
+            login=True,
             data={
                 "clientOS": "ios",
                 "notifyService": "APNs",
@@ -305,6 +365,7 @@ class MeterAccount:
             "POST",
             target,
             want="text",
+            login=True,
             data={
                 **form.hidden,
                 "j_username": self._username,

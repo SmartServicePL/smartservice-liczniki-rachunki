@@ -90,6 +90,11 @@ MOJLICZNIK_BACKFILL_DAYS: Final = 14
 MOJLICZNIK_HISTORY_DAYS: Final = 400
 # At most one call a second (more gives 429 according to the users of the API).
 MOJLICZNIK_CALL_GAP: Final = 1.0
+# Its servers cut about every fifth connection before any answer (measured 31.12.2026: 5 of
+# 28). Seconds before every next try: a question up to three times more, the login up to
+# twice (energa/mojlicznik.py, ``_open``, says why that does not lock the account).
+MOJLICZNIK_RETRY_PAUSES: Final = (1.0, 2.0, 4.0)
+MOJLICZNIK_LOGIN_RETRY_PAUSES: Final = (1.0, 2.0)
 
 # Energa24 with its own account and Mój Licznik have no SMS code: a session that
 # ended is opened again with the saved password, at most once an hour (more often a

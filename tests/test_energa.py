@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+import pytest
 
 from homeassistant import config_entries
 from homeassistant.components.repairs import repairs_flow_manager
@@ -16,6 +17,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 
+from custom_components.smartservice_liczniki import const
 from custom_components.smartservice_liczniki.const import (
     CONF_ORLEN_ID,
     CONF_PROVIDER,
@@ -218,11 +220,18 @@ async def meter_only(hass: HomeAssistant, password: str = ML_PASSWORD) -> dict[s
     return await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: password})
 
 
+def refused_meter(result: dict[str, Any], why: str) -> None:
+    assert (result["type"], result["step_id"]) == (FlowResultType.MENU, "mojlicznik")
+    assert "pomin_mojlicznik" in result["menu_options"]
+    assert why in result["description_placeholders"]["przyczyna"]
+
+
 async def test_meter_with_the_api(
     hass: HomeAssistant, orlen: FakeOrlen, energa24: FakeEnerga24, mojlicznik: FakeMojLicznik
 ) -> None:
     result = await meter_only(hass, "zle")
-    assert result["errors"] == {"base": "ml_invalid_auth"}
+    refused_meter(result, "refused the e-mail or the password")
+    result = await step(hass, result, "mojlicznik_login")
     result = await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: ML_PASSWORD})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Mój Licznik – prąd"
@@ -264,11 +273,41 @@ async def test_meter_captcha_is_never_answered(
     mojlicznik.api_takes_post = False
     mojlicznik.captcha = "www"
     result = await meter_only(hass)
-    assert result["errors"] == {"base": "ml_captcha"}
+    refused_meter(result, "captcha")
     assert mojlicznik.password_posts == 0
     mojlicznik.api_takes_post, mojlicznik.captcha = True, "api"
+    result = await step(hass, result, "mojlicznik_login")
     result = await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: ML_PASSWORD})
-    assert result["errors"] == {"base": "ml_captcha"}
+    refused_meter(result, "captcha")
+
+
+async def test_a_failed_meter_login_can_be_skipped_and_the_gas_stays(
+    hass: HomeAssistant,
+    orlen: FakeOrlen,
+    energa24: FakeEnerga24,
+    mojlicznik: FakeMojLicznik,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A form has no way out: the failure shows the menu of the step again, with why."""
+
+    monkeypatch.setattr(const, "MOJLICZNIK_LOGIN_RETRY_PAUSES", (0.0, 0.0))
+    energa24.orlen_linked = False
+    hass.config.language = "pl"
+    result = await step(hass, await after_gas(hass), "pomin_energa24")
+    assert result["description_placeholders"] == {"przyczyna": ""}
+    result = await step(hass, result, "mojlicznik_login")
+    mojlicznik.cuts = {"POST UserLogin": 100}
+    result = await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: ML_PASSWORD})
+    refused_meter(result, "Brak połączenia z Mój Licznik. Spróbuj za chwilę.")
+    # The e-mail is kept for the next try.
+    result = await step(hass, result, "mojlicznik_login")
+    suggested = [key.description for key in result["data_schema"].schema]
+    assert suggested[0] == {"suggested_value": ML_USER}
+    result = await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: ML_PASSWORD})
+    result = await step(hass, result, "pomin_mojlicznik")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert set(entries(hass)) == {"orlen"}
 
 
 def test_hours_of_days_with_23_and_25_hours() -> None:

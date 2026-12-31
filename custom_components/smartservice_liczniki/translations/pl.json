@@ -98,7 +98,7 @@
       },
       "mojlicznik": {
         "title": "Mój Licznik – prąd",
-        "description": "Krok 3 z 3 – zużycie prądu godzina po godzinie z Mój Licznik (ENERGA-OPERATOR). Mój Licznik ma zawsze osobne logowanie.",
+        "description": "Krok 3 z 3 – zużycie prądu godzina po godzinie z Mój Licznik (ENERGA-OPERATOR). Mój Licznik ma zawsze osobne logowanie.\n\n{przyczyna}",
         "menu_options": {
           "mojlicznik_login": "Zaloguj się kontem Mój Licznik",
           "mojlicznik_bez_konta": "Nie mam konta Mój Licznik – jak je założyć?",
