@@ -62,6 +62,9 @@ MAX_PAGES: Final = 40
 # A reading read by the supplier: the exact pair (type, status) seen on a bill.
 REAL_READING_TYPE: Final = "Receiver"
 SETTLED_STATUS: Final = "ROZL"
+# The kinds of an invoice for the gas used in a period (with m³, kWh and the period). Other
+# kinds (forecasts, instalments) are shown to pay, but are no bill of a period.
+SETTLEMENT_KINDS: Final = ("R", "PPG")
 CANCELLED_STATUSES: Final = frozenset({"ANUL_KLIENT", "ANUL"})
 
 # Sending a reading: a jump above this many m³ needs the confirmation flag.

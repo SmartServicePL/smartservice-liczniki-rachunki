@@ -11,6 +11,7 @@ Orlen: a new login is always made by the person, so nothing here ever logs in.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 import hashlib
 import logging
@@ -35,6 +36,7 @@ from .const import (
     KEEP_ALIVE_INTERVAL,
     KEEP_ALIVE_MAX_PAUSE,
     LOCKOUT_RETRY,
+    SETTLEMENT_KINDS,
     STORE_EVERY,
     ZONE,
 )
@@ -46,7 +48,7 @@ from .errors import (
     TokenRejected,
 )
 from .orlen.account import OrlenAccount
-from .orlen.models import OrlenData, data_to_store
+from .orlen.models import OrlenData, data_to_store, kind_code
 from .statistics import import_meter
 
 LOGGER = logging.getLogger(__name__)
@@ -129,6 +131,9 @@ class SupplierCoordinator[D](DataUpdateCoordinator[D]):
     cause_network = "siec"
     # Failures named in the repairs (no button; gone after the next good download).
     named_issues: tuple[type[SupplierError], ...] = (PageChanged,)
+    # Raised when the statistics are made differently from the same data: the kept data
+    # then write them again at the first start, without a download.
+    statistics_version = 1
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, account: Any, store: Store) -> None:
         super().__init__(
@@ -169,12 +174,15 @@ class SupplierCoordinator[D](DataUpdateCoordinator[D]):
         self._force_full = True
         self._retry_at = None
 
-    def use_stored(self, data: D) -> None:
+    def use_stored(self, data: D, statistics_version: object = 1) -> None:
         """Data kept from before a restart: the session is renewed at once, the full
-        download waits for its night."""
+        download waits for its night. ``statistics_version``: of the statistics written
+        from these data (versions up to 1.0.6 did not keep it)."""
 
         self.data = data
         self._force_full = False
+        if statistics_version != self.statistics_version:
+            self._import_statistics(data)
 
     def slot(self, day: date) -> datetime:
         start = datetime.combine(day, FULL_REFRESH_WINDOW_START, ZONE)
@@ -310,7 +318,11 @@ class SupplierCoordinator[D](DataUpdateCoordinator[D]):
     # -- kept between restarts ----------------------------------------------------
 
     def _stored(self, data: D | None) -> dict[str, Any]:
-        return {**self.account.export_state(), "data": self._to_store(data)}
+        return {
+            **self.account.export_state(),
+            "data": self._to_store(data),
+            "statystyki": self.statistics_version,
+        }
 
     async def async_save_state(self, data: D | None = None) -> None:
         self._saved_at = _now()
@@ -384,13 +396,34 @@ class OrlenCoordinator(SupplierCoordinator[OrlenData]):
     """One Orlen account (gas): nothing here ever logs in."""
 
     account: OrlenAccount
+    # 2: the cost also from the bills of the kind PPG.
+    statistics_version = 2
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._named_kinds: set[str] = set()
 
     @property
     def relogin_key(self) -> str:  # type: ignore[override]
         return RELOGIN if self.account.orlen_id else "relogin_ebok"
 
     async def _fetch(self, now: datetime) -> OrlenData:
-        return await self.account.fetch_all()
+        data = await self.account.fetch_all()
+        self._name_other_kinds(data)
+        return data
+
+    def use_stored(self, data: OrlenData, statistics_version: object = 1) -> None:
+        super().use_stored(data, statistics_version)
+        self._name_other_kinds(data)
+
+    def _name_other_kinds(self, data: OrlenData) -> None:
+        """Invoices of a kind that is not counted as a bill of a period: said once per kind
+        (until a restart), with the code of the kind only."""
+
+        kinds = {kind_code(i.kind) for i in data.invoices if i.kind not in SETTLEMENT_KINDS}
+        for kind in sorted(kinds - self._named_kinds):
+            LOGGER.warning("Orlen: invoices of the kind %s are not counted as bills", kind)
+        self._named_kinds |= kinds
 
     def _to_store(self, data: OrlenData | None) -> dict[str, Any] | None:
         return data_to_store(data)
@@ -425,5 +458,13 @@ class OrlenCoordinator(SupplierCoordinator[OrlenData]):
                 "od": min(issued).isoformat() if issued else None,
                 "do": max(issued).isoformat() if issued else None,
                 "nieoplacone": sum(1 for i in data.invoices if i.paid is False),
+                "rodzaje": dict(sorted(Counter(kind_code(i.kind) for i in data.invoices).items())),
+                "rozliczeniowe": sum(1 for i in data.invoices if i.settlement),
+                # The cost is counted for a meter: an invoice of no known one is left out.
+                "bez_licznika": sum(
+                    1
+                    for i in data.invoices
+                    if not any(m.owns(i, len(data.meters) == 1) for m in data.meters)
+                ),
             }
         return {"liczniki": meters, "rachunki": invoices}

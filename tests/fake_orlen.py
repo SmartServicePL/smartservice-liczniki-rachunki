@@ -67,7 +67,7 @@ def reading(day: str, value: float, wear: float | None, kind: str = "Receiver",
 
 
 def invoice(number: str, issued: str, start: str, end: str, deadline: str, gross: float,
-            to_pay: float, paid: bool, m3: float, kwh: float) -> dict[str, Any]:
+            to_pay: float, paid: bool, m3: float, kwh: float, kind: str = "R") -> dict[str, Any]:
     return {
         "Number": number,
         "Date": f"{issued}T00:00:00",
@@ -79,7 +79,7 @@ def invoice(number: str, issued: str, start: str, end: str, deadline: str, gross
         "IsPaid": paid,
         "WearM3": m3,
         "WearKWH": kwh,
-        "Type": "R",
+        "Type": kind,
         "IsCreditNote": False,
         "IdPP": OSD,
     }
@@ -101,6 +101,17 @@ def default_invoices() -> list[dict[str, Any]]:
                 400.0, 0.0, True, 80.0, 950.0),
         invoice("F/2/2026", "2026-12-03", "2026-11-04", "2026-12-01", "2026-12-17",
                 600.0, 600.0, False, 120.0, 1428.0),
+    ]
+
+
+def ppg_invoices() -> list[dict[str, Any]]:
+    """The monthly bills of the kind PPG: one paid, one waiting."""
+
+    return [
+        invoice("G/1/2026", "2026-11-06", "2026-10-05", "2026-11-03", "2026-11-20",
+                450.0, 0.0, True, 90.0, 1035.0, "PPG"),
+        invoice("G/2/2026", "2026-12-04", "2026-11-04", "2026-12-01", "2026-12-21",
+                550.0, 550.0, False, 110.0, 1265.0, "PPG"),
     ]
 
 

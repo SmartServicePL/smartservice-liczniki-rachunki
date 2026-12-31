@@ -4,9 +4,17 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, tzinfo
+import re
 from typing import Any
 
-from ..const import CANCELLED_STATUSES, REAL_READING_TYPE, SETTLED_STATUS
+from ..const import (
+    CANCELLED_STATUSES,
+    REAL_READING_TYPE,
+    SETTLED_STATUS,
+    SETTLEMENT_KINDS,
+)
+
+KIND_CODE = re.compile(r"[A-Za-z]{1,8}(?:_?\d{1,2})?")
 
 
 def parse_day(value: object, zone: tzinfo) -> date | None:
@@ -76,6 +84,15 @@ class Reading:
         }
 
 
+def kind_code(kind: str | None) -> str:
+    """The kind of an invoice for the log and the diagnostics: a short code, never
+    anything else that could stand in its place."""
+
+    if kind is None:
+        return "brak"
+    return kind if KIND_CODE.fullmatch(kind) else "inny"
+
+
 @dataclass(frozen=True, slots=True)
 class Invoice:
     number: str | None
@@ -94,9 +111,9 @@ class Invoice:
 
     @property
     def settlement(self) -> bool:
-        """A settlement invoice (``R``) - not a forecast or an instalment."""
+        """An invoice for the gas used in its period - not a forecast or an instalment."""
 
-        return self.kind == "R" and not self.credit_note
+        return self.kind in SETTLEMENT_KINDS and not self.credit_note
 
     def as_dict(self) -> dict[str, Any]:
         out = asdict(self)

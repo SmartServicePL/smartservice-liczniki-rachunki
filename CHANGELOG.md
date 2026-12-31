@@ -2,10 +2,12 @@
 
 ## 1.0.7
 
+- Orlen: miesięczne rachunki za gaz (rodzaj „PPG” w eBOK) są teraz rozpoznawane. Pojawia się ostatni rachunek, przelicznik kWh/m³ i koszt gazu w panelu Energia, także za minione miesiące, od razu po aktualizacji i bez nowego logowania.
+- Diagnostyka podaje liczbę faktur według rodzaju, a nieznany rodzaj trafia raz do logu Home Assistant (sam kod, bez numerów i kwot).
 - Mój Licznik: serwer Energa-Operator zrywa część połączeń bez odpowiedzi. Integracja próbuje wtedy jeszcze raz: pytanie do 3 razy, logowanie do 2 razy, z przerwami od 1 do 4 sekund. Odrzuconego hasła ani obrazka do przepisania (captcha) nie ponawia nigdy.
 - Kreator: po nieudanym logowaniu do Energa24 albo Mój Licznik okno wraca do wyboru z podanym powodem. Można spróbować ponownie albo pominąć ten krok, a konta dodane wcześniej zostają.
 
-(EN) Mój Licznik: the Energa-Operator server cuts some connections without an answer; the integration now tries again (a question up to 3 times, the login up to 2 times, 1 to 4 seconds apart), never after a refused password or a captcha. Wizard: after a failed login to Energa24 or Mój Licznik the window goes back to the choice with the reason, so you can try again or skip the step, and the accounts added before stay.
+(EN) Orlen: the monthly gas bills (the kind "PPG" in eBOK) are now recognised: the last bill, the kWh/m³ factor and the gas cost in the Energy dashboard, also for past months, right after the update and without a new login; the diagnostics give the number of invoices by kind, and an unknown kind is named once in the Home Assistant log (its code only, without numbers or amounts). Mój Licznik: the Energa-Operator server cuts some connections without an answer; the integration now tries again (a question up to 3 times, the login up to 2 times, 1 to 4 seconds apart), never after a refused password or a captcha. Wizard: after a failed login to Energa24 or Mój Licznik the window goes back to the choice with the reason, so you can try again or skip the step, and the accounts added before stay.
 
 ## 1.0.6
 

@@ -141,7 +141,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LicznikiConfigEntry) -> 
     entry.runtime_data = coordinator
     kept = from_store(stored.get("data")) if pending is None and stored else None
     if kept is not None:
-        coordinator.use_stored(kept)
+        coordinator.use_stored(kept, stored.get("statystyki", 1))
     if kept is not None:
         # A restart or an update: the session is renewed at once; a failure is named
         # on the card and tried again in 5 minutes, never sooner. With an open login

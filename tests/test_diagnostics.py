@@ -30,6 +30,8 @@ async def test_diagnostics_have_no_personal_data(
          "godziny_statystyk": 0}
     ]
     assert data["rachunki"]["faktury"] == 2
+    assert data["rachunki"]["rodzaje"] == {"R": 2}
+    assert (data["rachunki"]["rozliczeniowe"], data["rachunki"]["bez_licznika"]) == (2, 0)
     session = data["sesja"]
     assert session["logins"] == 1 and session["token_obtained"]
     assert set(session) >= {"longest_token_seconds", "token_rejections", "last_reported_expiry"}
