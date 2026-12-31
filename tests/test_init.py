@@ -19,6 +19,7 @@ from .fake_orlen import FakeOrlen, ppg_invoices
 
 PREFIX = "sensor.gazomierz_0001_"
 ACCOUNT = "sensor.orlen_rachunki_za_gaz_"
+INTEGRATION = "custom_components.smartservice_liczniki"
 
 
 async def test_entities(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
@@ -149,6 +150,9 @@ async def test_another_kind_is_named_once_without_its_data(
         entry.runtime_data.request_full_refresh()
         await entry.runtime_data.async_refresh()
     assert caplog.text.count("invoices of the kind PRG are not counted as bills") == 1
-    assert "F/2/2026" not in caplog.text
+    # Only what the integration says: the test tools of Home Assistant log the kept data too.
+    said = [r.getMessage() for r in caplog.records if r.name.startswith(INTEGRATION)]
+    assert any("PRG" in one for one in said)
+    assert not any("F/2/2026" in one for one in said)
     assert hass.states.get(f"{ACCOUNT}last_bill").state == "unknown"
     assert hass.states.get(f"{ACCOUNT}to_pay").state == "600.0", "still to pay"
