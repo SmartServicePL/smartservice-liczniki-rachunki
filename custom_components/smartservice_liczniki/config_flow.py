@@ -110,6 +110,8 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         self._orlen_id = True
         self._energa: Energa24Driver | None = None
         self._why = ""
+        # The e-mails typed at Energa24, by the way of the login (ORLEN ID or not).
+        self._energa_usernames: dict[bool, str] = {}
         self._meter_username = ""
 
     def _taken(self, provider: str, username: str) -> bool:
@@ -266,11 +268,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         # Without a login through ORLEN ID there is no single sign-on to check.
         if self._orlen is None or not self._orlen_id or not self._chosen:
             self._why = ""
-            return self.async_show_menu(
-                step_id="energa24",
-                menu_options=["energa24_konto", "energa24_oid", "pomin_energa24"],
-                description_placeholders={"przyczyna": ""},
-            )
+            return self._energa_menu("")
         if self._taken(PROVIDER_ENERGA24, self._username):
             return await self.async_step_mojlicznik()
         # The same cookie jar as the gas login: the single sign-on of ORLEN ID.
@@ -288,11 +286,20 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
             WHY_NOT_LINKED if link == NOT_LINKED else WHY_NO_ANSWER if link is None
             else WHY_ASKED_AGAIN
         )
+        return self._energa_menu(self._why_text())
+
+    def _energa_menu(self, why: str) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="energa24",
             menu_options=["energa24_konto", "energa24_oid", "pomin_energa24"],
-            description_placeholders={"przyczyna": self._why_text()},
+            description_placeholders={"przyczyna": why},
         )
+
+    async def _energa_failed(self, errors: dict[str, str]) -> ConfigFlowResult:
+        """Back to the menu of this step with why: a form has no way out, and closing the
+        window would lose the gas logged in before."""
+
+        return self._energa_menu(f"{await self._error_text(errors['base'])}\n\n")
 
     async def async_step_energa24_polaczone(
         self, user_input: dict[str, Any] | None = None
@@ -342,11 +349,7 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         if await self._keep(PROVIDER_ENERGA24, self._energa, data, errors):
             return await self.async_step_mojlicznik()
-        return self.async_show_menu(
-            step_id="energa24",
-            menu_options=["energa24_konto", "energa24_oid", "pomin_energa24"],
-            description_placeholders={"przyczyna": ""},
-        )
+        return await self._energa_failed(errors)
 
     async def async_step_pomin_energa24(
         self, user_input: dict[str, Any] | None = None
@@ -357,9 +360,9 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
         self, step_id: str, orlen_id: bool, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        username = self._username if orlen_id else ""
         if user_input is not None:
             username = user_input[CONF_USERNAME].strip()
+            self._energa_usernames[orlen_id] = username
             if self._taken(PROVIDER_ENERGA24, username):
                 errors["base"] = "already_configured"
             else:
@@ -373,17 +376,13 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
                         return done
                 elif result is not False:
                     return result
-        return self._energa_form(step_id, username, errors)
-
-    def _energa_form(
-        self, step_id: str, username: str, errors: dict[str, str]
-    ) -> ConfigFlowResult:
+            return await self._energa_failed(errors)
+        username = self._energa_usernames.get(orlen_id, self._username if orlen_id else "")
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
                 LOGIN_SCHEMA, {CONF_USERNAME: username}
             ),
-            errors=errors,
             description_placeholders={"przyczyna": self._why_text()},
         )
 
@@ -409,10 +408,9 @@ class LicznikiConfigFlow(ConfigFlow, domain=DOMAIN):
             done = await self._energa_done(errors)
             if done is not None:
                 return done
-        # No code form waits any more: back to the password, with why.
+        # No code form waits any more: a new login is needed, or the step is skipped.
         if errors and self._energa is not None and not self._energa.waiting_code:
-            step = "energa24_oid" if self._energa.orlen_id else "energa24_konto"
-            return self._energa_form(step, self._energa.username, errors)
+            return await self._energa_failed(errors)
         return self.async_show_form(
             step_id="energa24_kod", data_schema=CODE_SCHEMA, errors=errors
         )

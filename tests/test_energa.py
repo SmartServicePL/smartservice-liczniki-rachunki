@@ -60,6 +60,20 @@ async def after_gas(hass: HomeAssistant) -> dict[str, Any]:
     return await step(hass, result, {"kod": CODE})
 
 
+def refused(result: dict[str, Any], step_id: str, why: str) -> None:
+    """A failed login: the menu of the step again, with why and with the way to skip it."""
+
+    assert (result["type"], result["step_id"]) == (FlowResultType.MENU, step_id)
+    assert f"pomin_{step_id}" in result["menu_options"]
+    reason = result["description_placeholders"]["przyczyna"]
+    assert reason and why in reason
+
+
+def suggested(result: dict[str, Any]) -> str:
+    [username, _password] = result["data_schema"].schema
+    return username.description["suggested_value"]
+
+
 def entries(hass: HomeAssistant) -> dict[str, Any]:
     return {e.data[CONF_PROVIDER]: e for e in hass.config_entries.async_entries(DOMAIN)}
 
@@ -109,7 +123,10 @@ async def test_separate_account_says_why_and_logs_in(
     assert energa24.first_broker_pages == 1
     result = await step(hass, result, "energa24_konto")
     result = await step(hass, result, {CONF_USERNAME: E24_USER, CONF_PASSWORD: "zle"})
-    assert result["errors"] == {"base": "e24_invalid_auth"}
+    refused(result, "energa24", "Energa24 nie przyjęła")
+    # The e-mail is kept for the next try, for this way of the login only.
+    result = await step(hass, result, "energa24_konto")
+    assert suggested(result) == E24_USER
     result = await step(hass, result, {CONF_USERNAME: E24_USER, CONF_PASSWORD: E24_PASSWORD})
     assert result["step_id"] == "mojlicznik"
     result = await step(hass, result, "pomin_mojlicznik")
@@ -199,6 +216,33 @@ async def test_native_account_with_a_code(
     assert result["step_id"] == "mojlicznik"
 
 
+async def test_a_failed_energa24_login_can_be_skipped_and_the_gas_stays(
+    hass: HomeAssistant, orlen: FakeOrlen, energa24: FakeEnerga24
+) -> None:
+    """The password, and the connection lost after the code: the menu again, with why."""
+
+    energa24.orlen_linked = False
+    energa24.native_code = True
+    result = await step(hass, await after_gas(hass), "energa24_konto")
+    result = await step(hass, result, {CONF_USERNAME: E24_USER, CONF_PASSWORD: "zle"})
+    refused(result, "energa24", "refused the e-mail or the password")
+    result = await step(hass, result, "energa24_oid")
+    assert suggested(result) == USERNAME, "the other way keeps its own e-mail"
+    result = await step(hass, result, {CONF_USERNAME: USERNAME, CONF_PASSWORD: "zle"})
+    refused(result, "energa24", "refused the e-mail or the password")
+    result = await step(hass, result, "energa24_konto")
+    result = await step(hass, result, {CONF_USERNAME: E24_USER, CONF_PASSWORD: E24_PASSWORD})
+    assert result["step_id"] == "energa24_kod"
+    energa24.offline = True
+    result = await step(hass, result, {"kod": E24_CODE})
+    refused(result, "energa24", "No connection to Energa24")
+    result = await step(hass, result, "pomin_energa24")
+    result = await step(hass, result, "pomin_mojlicznik")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert set(entries(hass)) == {"orlen"}
+
+
 async def test_nothing_chosen(
     hass: HomeAssistant, orlen: FakeOrlen, energa24: FakeEnerga24
 ) -> None:
@@ -220,17 +264,11 @@ async def meter_only(hass: HomeAssistant, password: str = ML_PASSWORD) -> dict[s
     return await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: password})
 
 
-def refused_meter(result: dict[str, Any], why: str) -> None:
-    assert (result["type"], result["step_id"]) == (FlowResultType.MENU, "mojlicznik")
-    assert "pomin_mojlicznik" in result["menu_options"]
-    assert why in result["description_placeholders"]["przyczyna"]
-
-
 async def test_meter_with_the_api(
     hass: HomeAssistant, orlen: FakeOrlen, energa24: FakeEnerga24, mojlicznik: FakeMojLicznik
 ) -> None:
     result = await meter_only(hass, "zle")
-    refused_meter(result, "refused the e-mail or the password")
+    refused(result, "mojlicznik", "refused the e-mail or the password")
     result = await step(hass, result, "mojlicznik_login")
     result = await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: ML_PASSWORD})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -273,12 +311,12 @@ async def test_meter_captcha_is_never_answered(
     mojlicznik.api_takes_post = False
     mojlicznik.captcha = "www"
     result = await meter_only(hass)
-    refused_meter(result, "captcha")
+    refused(result, "mojlicznik", "captcha")
     assert mojlicznik.password_posts == 0
     mojlicznik.api_takes_post, mojlicznik.captcha = True, "api"
     result = await step(hass, result, "mojlicznik_login")
     result = await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: ML_PASSWORD})
-    refused_meter(result, "captcha")
+    refused(result, "mojlicznik", "captcha")
 
 
 async def test_a_failed_meter_login_can_be_skipped_and_the_gas_stays(
@@ -298,11 +336,10 @@ async def test_a_failed_meter_login_can_be_skipped_and_the_gas_stays(
     result = await step(hass, result, "mojlicznik_login")
     mojlicznik.cuts = {"POST UserLogin": 100}
     result = await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: ML_PASSWORD})
-    refused_meter(result, "Brak połączenia z Mój Licznik. Spróbuj za chwilę.")
+    refused(result, "mojlicznik", "Brak połączenia z Mój Licznik. Spróbuj za chwilę.")
     # The e-mail is kept for the next try.
     result = await step(hass, result, "mojlicznik_login")
-    suggested = [key.description for key in result["data_schema"].schema]
-    assert suggested[0] == {"suggested_value": ML_USER}
+    assert suggested(result) == ML_USER
     result = await step(hass, result, {CONF_USERNAME: ML_USER, CONF_PASSWORD: ML_PASSWORD})
     result = await step(hass, result, "pomin_mojlicznik")
     assert result["type"] is FlowResultType.CREATE_ENTRY

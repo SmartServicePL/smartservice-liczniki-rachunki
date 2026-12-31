@@ -3,9 +3,9 @@
 ## 1.0.7
 
 - Mój Licznik: serwer Energa-Operator zrywa część połączeń bez odpowiedzi. Integracja próbuje wtedy jeszcze raz: pytanie do 3 razy, logowanie do 2 razy, z przerwami od 1 do 4 sekund. Odrzuconego hasła ani obrazka do przepisania (captcha) nie ponawia nigdy.
-- Kreator: po nieudanym logowaniu do Mój Licznik okno wraca do wyboru z podanym powodem. Można spróbować ponownie albo pominąć ten krok, a konta dodane wcześniej zostają.
+- Kreator: po nieudanym logowaniu do Energa24 albo Mój Licznik okno wraca do wyboru z podanym powodem. Można spróbować ponownie albo pominąć ten krok, a konta dodane wcześniej zostają.
 
-(EN) Mój Licznik: the Energa-Operator server cuts some connections without an answer; the integration now tries again (a question up to 3 times, the login up to 2 times, 1 to 4 seconds apart), never after a refused password or a captcha. Wizard: after a failed login to Mój Licznik the window goes back to the choice with the reason, so you can try again or skip the step, and the accounts added before stay.
+(EN) Mój Licznik: the Energa-Operator server cuts some connections without an answer; the integration now tries again (a question up to 3 times, the login up to 2 times, 1 to 4 seconds apart), never after a refused password or a captcha. Wizard: after a failed login to Energa24 or Mój Licznik the window goes back to the choice with the reason, so you can try again or skip the step, and the accounts added before stay.
 
 ## 1.0.6
 
